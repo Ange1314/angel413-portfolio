@@ -283,9 +283,17 @@
     box-shadow:0 -14px 24px rgba(5,7,6,.8)}
   .detail > *{animation:fadeUp .24s ease-out both}
   .detail .dh{display:flex;align-items:flex-start;gap:8px}
-  .detail .dh b{font-size:13px;font-weight:500;color:var(--ink);line-height:1.35;letter-spacing:.01em}
+  .detail .dh b{flex:1 1 auto;min-width:0;font-size:13px;font-weight:500;color:var(--ink);line-height:1.35;letter-spacing:.01em}
   .detail .dh .lv{flex-shrink:0;font-size:9px;letter-spacing:.1em;color:var(--ink3);
     border:1px solid var(--line2);border-radius:2px;padding:1px 5px;margin-top:1px}
+  /* 右上「导航」：跳高德搜这家医院。数据里没有地址/经纬度，只能按关键词搜，
+     所以落到高德的搜索结果页，不是直达路线页。 */
+  .detail .dh .nav{flex-shrink:0;margin-left:auto;display:inline-flex;align-items:center;gap:4px;
+    height:19px;padding:0 7px;font-size:10px;letter-spacing:.06em;color:var(--ink2);text-decoration:none;
+    border:1px solid var(--line2);border-radius:2px;white-space:nowrap;transition:.15s}
+  .detail .dh .nav i{font-style:normal;font-size:9px;opacity:.75;line-height:1}
+  .detail .dh .nav:hover{color:#8CFFCD;border-color:rgba(0,224,138,.55);background:rgba(0,224,138,.10)}
+  .detail .dh .nav:hover i{opacity:1}
   .detail .dsub{margin-top:4px;font-size:10.5px;color:var(--ink3);letter-spacing:.03em}
   .detail .kpi{display:grid;grid-template-columns:1fr 1fr;gap:1px;margin-top:12px;
     background:var(--line);border:1px solid var(--line);border-radius:2px;overflow:hidden}
@@ -970,6 +978,15 @@ function drawMap(ts){
     vk = tvk; vtx = tvtx; vty = tvty;
   }
 
+  // 静默扫光的位置：左→右→左 往复（原来是每次到右端瞬间跳回左边重来，割裂）
+  // 三角波 + 两端缓停：到边缘减速换向，速度连续，看不出「闪回」
+  const SWEEP_LEG = 5600;                               // 单程 5.6s，一个来回 11.2s
+  const sweepPh  = (ts % (SWEEP_LEG * 2)) / SWEEP_LEG;  // 0→1（向右）→2（向左）
+  const sweepK   = sweepPh < 1 ? sweepPh : 2 - sweepPh; // 0→1→0
+  const sweepE   = sweepK * sweepK * (3 - 2 * sweepK);  // smoothstep：端点速度为 0
+  const sweepSpan = Math.max(1, MAPBB.x1 - MAPBB.x0);
+  const sweepX = MAPBB.x0 - 160 + sweepE * (sweepSpan + 320);
+
   const names = Object.keys(shape);
   ctx.save();
   ctx.setTransform(DPR * vk, 0, 0, DPR * vk, DPR * vtx, DPR * vty);
@@ -992,13 +1009,11 @@ function drawMap(ts){
     if (isHov && !isSel) col = [nx + 16, ny + 16, nz + 16];
     if (isHit && !isSel) col = [nx + 20, ny + 20, nz + 18];
 
-    // 静默扫光：一条光带从左往右扫过全国；整省提亮 + 省界发亮，动得看得见
+    // 静默扫光：一条光带左右往复扫过全国；整省提亮 + 省界发亮，动得看得见
     let bandF = 0;
     if (idleAmp > 0 && !S.prov && !isHov && !isHit){
       const bx0 = bboxOf[name].x0, bx1 = bboxOf[name].x1;
-      const span = Math.max(1, MAPBB.x1 - MAPBB.x0);
-      const bandX = MAPBB.x0 - 160 + ((ts % 5600) / 5600) * (span + 320);
-      const f = Math.max(0, 1 - Math.abs((bx0 + bx1) / 2 - bandX) / 200);
+      const f = Math.max(0, 1 - Math.abs((bx0 + bx1) / 2 - sweepX) / 200);
       bandF = Math.pow(f, 1.8) * idleAmp;
       if (bandF > 0.02){
         const b = bandF * 20;
@@ -1388,6 +1403,16 @@ function renderRank(){
   renderDetail();
 }
 
+// 「导航」跳高德：本数据只有 医院名/省/市，没有地址和经纬度，所以只能按关键词搜。
+// uri.amap.com 的 search 接口不需要 key；callnative=1 让手机直接唤起高德 App，桌面回落网页版。
+const AMAP_MOBILE = /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+function amapUrl(h){
+  return "https://uri.amap.com/search?keyword=" + encodeURIComponent(h.n) +
+    "&city=" + encodeURIComponent(h.c.replace(/市$/, "")) +
+    "&view=map&coordinate=gaode&src=czh-medical-board&callnative=" + (AMAP_MOBILE ? 1 : 0);
+}
+// 10px 高的按钮里放 svg 定位针只会糊成一个点，改用外链箭头，一眼看出是「跳出去」
+
 function renderDetail(){
   const box = el("detail");
   const arr = ranking(S.dept, S.prov);
@@ -1405,7 +1430,9 @@ function renderDetail(){
   }).join("");
 
   box.innerHTML =
-    '<div class="dh"><b>' + h.n + '</b><span class="lv">' + h.lv + '</span></div>' +
+    '<div class="dh"><b>' + h.n + '</b><span class="lv">' + h.lv + '</span>' +
+      '<a class="nav" href="' + amapUrl(h) + '" target="_blank" rel="noopener noreferrer"' +
+      ' title="点击进入导航">导航<i>↗</i></a></div>' +
     '<div class="dsub">' + h.p + ' · ' + h.c + ' · 本部位全国第 ' +
       gRank + ' / ' + allList.length + '</div>' +
     '<div class="kpi">' +
