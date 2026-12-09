@@ -1,0 +1,1716 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>疑难就医导航 · 全国医院专科能力榜</title>
+<style>
+  :root{
+    /* 2026-12-09 统一背景：#050706 → #0f0f0f（作品集页面底色），
+       并声明深色 color-scheme —— 否则 iframe 画布按白底画，透明会变白。
+       --bg 仍给 .tableview（明细遮罩）用，必须保持不透明。 */
+    color-scheme:dark;
+    /* --bg 只给 .tableview（明细遮罩）用，必须与外层圆角卡片同色 #04080f */
+    --bg:#04080f; --bg2:#080A09; --panel:#0B0E0D; --panel2:#101312;
+    --line:rgba(232,238,242,.09); --line2:rgba(232,238,242,.16); --line3:rgba(232,238,242,.28);
+    --ink:#F2F5F3; --ink2:#8B9691; --ink3:#5A655F;
+    --hot:#00E08A; --hot2:#63F5B4; --cold:#10251C;
+    --mono:ui-monospace,"SF Mono",SFMono-Regular,Consolas,"Liberation Mono",Menlo,monospace;
+    --sans:"PingFang SC","HarmonyOS Sans SC","Microsoft YaHei",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    background:transparent; color:var(--ink); font-family:var(--sans);
+    font-size:13px; line-height:1.5; overflow:hidden;
+    -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+  }
+  button{font-family:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+  ::-webkit-scrollbar{width:6px;height:6px}
+  ::-webkit-scrollbar-thumb{background:rgba(232,238,242,.14);border-radius:99px}
+  ::-webkit-scrollbar-thumb:hover{background:rgba(232,238,242,.26)}
+  ::-webkit-scrollbar-track{background:transparent}
+
+  .app{height:100%;display:grid;grid-template-rows:66px 1fr}
+
+  /* ---------- 顶栏 ---------- */
+  .bar{
+    display:flex;align-items:center;justify-content:space-between;gap:24px;
+    padding:0 22px;border-bottom:1px solid var(--line);
+    background:linear-gradient(180deg,#0A0D0C,#070A09);
+  }
+  .brand{display:flex;align-items:center;gap:14px;min-width:0;flex:1}
+  .mark{display:flex;gap:2px;height:30px;align-items:flex-end;flex-shrink:0}
+  .mark i{display:block;width:3px;border-radius:1px;opacity:.9}
+  .brand h1{margin:0;font-size:19px;font-weight:600;letter-spacing:.06em;line-height:1.2;white-space:nowrap}
+  .brand p{margin:2px 0 0;font-size:11px;color:var(--ink3);letter-spacing:.04em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .bar-right{display:flex;align-items:center;gap:12px;flex-shrink:0}
+
+  .seg{display:flex;border:1px solid var(--line2);border-radius:2px;padding:2px;gap:2px;background:#070A09}
+  .seg button{
+    height:30px;padding:0 16px;font-size:12px;letter-spacing:.08em;color:var(--ink3);
+    border-radius:1px;transition:color .18s,background .18s;white-space:nowrap;
+  }
+  .seg button:hover{color:var(--ink2)}
+  .seg button.on{background:rgba(232,238,242,.10);color:var(--ink)}
+
+  .picker{position:relative}
+  .picker>button{
+    display:flex;align-items:center;gap:10px;height:34px;padding:0 12px 0 14px;
+    border:1px solid var(--line2);border-radius:2px;background:#070A09;
+    font-size:12px;letter-spacing:.05em;transition:border-color .18s;
+  }
+  .picker>button:hover{border-color:var(--line3)}
+  .picker .pv{color:var(--ink);max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .picker .pl{color:var(--ink3);font-size:11px}
+  .picker .arw{width:0;height:0;border-left:4px solid transparent;border-right:4px solid transparent;border-top:5px solid var(--ink3);margin-left:2px}
+  .pop{
+    position:absolute;top:40px;right:0;width:290px;max-height:352px;overflow-y:auto;
+    background:#0A0D0C;border:1px solid var(--line2);border-radius:3px;padding:6px;
+    box-shadow:0 18px 40px rgba(0,0,0,.55);z-index:60;display:none;
+  }
+  .pop.open{display:block}
+  .pop .grp{font-size:10px;letter-spacing:.16em;color:var(--ink3);padding:8px 10px 4px}
+  .pop button{
+    display:flex;align-items:center;gap:8px;width:100%;height:30px;padding:0 10px;
+    font-size:12px;color:var(--ink2);border-radius:2px;text-align:left;
+  }
+  .pop button .nm2{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pop button:hover{background:rgba(232,238,242,.07);color:var(--ink)}
+  .pop button.on{color:var(--hot2)}
+  .pop button .dot{width:4px;height:4px;border-radius:50%;background:var(--hot);opacity:0;flex-shrink:0}
+  .pop button.on .dot{opacity:1}
+  .pop button .cnt{flex-shrink:0;font-family:var(--mono);font-size:10px;color:var(--ink3);letter-spacing:.02em}
+
+  /* ---------- 大屏三栏 ---------- */
+  .main{display:grid;grid-template-columns:294px minmax(0,1fr) 408px;min-height:0}
+  .panel{background:var(--panel);min-height:0;display:flex;flex-direction:column}
+  .panel.left{border-right:1px solid var(--line)}
+  .panel.right{border-left:1px solid var(--line)}
+
+  .phead{display:flex;align-items:baseline;gap:9px;padding:16px 16px 12px;flex-shrink:0}
+  .phead .no{font-family:var(--mono);font-size:10px;color:var(--hot);letter-spacing:.1em}
+  .phead h2{margin:0;font-size:12px;font-weight:500;letter-spacing:.14em;color:var(--ink2)}
+  .phead .hint{margin-left:auto;font-size:10px;color:var(--ink3);letter-spacing:.04em}
+
+  /* 人体图舞台：SVG 矢量，任意倍率都清晰，点击直接命中器官形状 */
+  .bodywrap{padding:2px 10px 4px;flex:1 1 auto;min-height:0;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    position:relative;overflow:hidden}
+  .body-stage{position:relative;width:100%;flex:1 1 auto;min-height:0;
+    display:flex;align-items:center;justify-content:center;overflow:hidden}
+  /* 取景框：人体图占上半部剩余高度，下半部（部位按钮 + 解读卡）固定不动 */
+  .bodywrap.focusing .body-stage{flex:1 1 auto;min-height:0;width:100%}
+  .body-svg{display:block;width:100%;height:100%}
+  #fig{transform-box:view-box;transform-origin:0 0;
+    transition:transform .62s cubic-bezier(.33,.02,.2,1)}
+
+  /* 大区图形：来自 @broberg/bodymap 的几何人形 */
+  .zframe{fill:none;stroke:rgba(242,245,243,.24);stroke-width:1;
+    pointer-events:none;vector-effect:non-scaling-stroke}
+  .body-stage.focusing .zframe{stroke:rgba(242,245,243,.18)}
+  .zparts g[data-zone="chest"] *, .zparts g[data-zone="abdomen"] *{stroke:none}
+  /* 人体图只做展示，不接鼠标事件 */
+  .body-svg{pointer-events:none;user-select:none}
+  .zparts g *{fill:rgba(242,245,243,.10);stroke:rgba(242,245,243,.24);stroke-width:1;
+    transition:fill .18s,stroke .18s;vector-effect:non-scaling-stroke}
+  .zparts g.on *{fill:rgba(255,126,58,.28);stroke:rgba(255,158,98,.95);stroke-width:1.5}
+  .body-stage.focusing .zparts g:not(.on) *{fill:rgba(242,245,243,.12);stroke:rgba(242,245,243,.26)}
+  .body-stage.focusing .zparts g.on *{fill:rgba(255,126,58,.30);stroke:rgba(255,166,108,1);stroke-width:1.5}
+
+  /* 焦点橙点：中心实橙、向外渐隐，整体 70% */
+  .focus-dot{opacity:0;pointer-events:none;transition:opacity .3s}
+  .body-stage.focusing .focus-dot{opacity:.7;animation:dotBreathe 2.8s ease-in-out infinite}
+  @keyframes dotBreathe{0%,100%{opacity:.62}50%{opacity:.7}}
+
+  /* 左栏下半部：部位按钮 + 解读卡，固定不随人体图缩放而变化 */
+  .chips{display:grid;grid-template-columns:1fr 1fr;gap:5px;padding:6px 14px 8px;
+    align-content:start;flex:0 0 auto}
+  .chip{
+    display:flex;flex-direction:column;justify-content:center;gap:1px;
+    height:42px;padding:0 9px;border:1px solid var(--line);border-radius:2px;
+    background:#0E1210;text-align:left;transition:border-color .16s,background .16s;
+    min-width:0;
+  }
+  .chip b{font-size:12.5px;font-weight:500;color:var(--ink2);letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .chip span{font-size:9.5px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .chip:hover{border-color:var(--line2);background:#131816}
+  /* 选中 = 橙（＝人体图上的位置橙），绿只负责分值 */
+  .chip.on{border-color:rgba(255,126,58,.5);background:rgba(255,126,58,.09);position:relative}
+  .chip.on::before{content:"";position:absolute;left:0;top:5px;bottom:5px;width:2px;
+    background:var(--hot);border-radius:1px}
+  .chip.on b{color:#FFD9BC}
+  .chip.on span{color:rgba(255,184,140,.72)}
+
+  /* 左栏底部：当前部位解读（固定） */
+  .tipcard{margin:0 14px 12px;border:1px solid var(--line);border-radius:2px;
+    background:#0A0D0C;padding:11px 12px;flex:0 0 auto}
+  .tipcard .tc-h{display:flex;align-items:baseline;gap:7px}
+  .tipcard .tc-h b{font-size:14px;font-weight:500;color:var(--ink);letter-spacing:.04em}
+  .tipcard .tc-h span{font-size:9.5px;color:var(--ink3);letter-spacing:.04em}
+  .tipcard .tc-dept{margin-top:7px;font-size:11px;color:var(--hot2);letter-spacing:.03em}
+  .tipcard .tc-line{margin-top:1px;height:1px;background:var(--line);}
+  .tipcard .tc-k{display:flex;align-items:baseline;justify-content:space-between;margin-top:9px;font-size:10.5px;color:var(--ink3)}
+  .tipcard .tc-k b{font-family:var(--mono);font-weight:400;font-size:10.5px;color:var(--ink2)}
+  .tipcard .tc-top{display:flex;gap:5px;margin-top:8px;flex-wrap:wrap}
+  .tipcard .tc-top i{font-style:normal;font-size:10px;color:var(--ink2);
+    border:1px solid var(--line2);border-radius:2px;padding:2px 6px;letter-spacing:.02em}
+  .tipcard .tc-top i em{font-family:var(--mono);font-style:normal;color:var(--hot2);margin-left:4px}
+  .tipcard .tc-note{margin-top:9px;font-size:10px;color:var(--ink3);line-height:1.6}
+
+  /* 地图区 */
+  .stage{position:relative;min-width:0;min-height:0;display:flex;flex-direction:column;background:
+    radial-gradient(120% 90% at 50% 42%,#0B1512 0%,#070A09 60%,#050706 100%);}
+  .mapbox{position:relative;flex:1;min-height:0}
+  .mapbox canvas{display:block;position:absolute;inset:0}
+  .stage-top{position:relative;z-index:5;flex-shrink:0;
+    display:flex;align-items:baseline;gap:10px;padding:15px 22px 0;min-width:0}
+  .stage-top .no{font-family:var(--mono);font-size:10px;color:var(--hot);letter-spacing:.1em;
+    align-self:center}
+  .stage-top .big{font-size:23px;font-weight:300;letter-spacing:.10em;color:var(--ink);flex-shrink:0}
+  .stage-top .sub{flex:1;min-width:0;font-family:var(--mono);font-size:11px;color:var(--ink3);
+    letter-spacing:.05em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .stage-top .sub em{color:var(--hot2);font-style:normal}
+  .stage-top .sel{font-family:var(--sans);color:var(--hot);letter-spacing:.02em}
+  .backall{margin-left:auto;flex-shrink:0;height:24px;padding:0 10px;font-size:11px;
+    color:var(--ink2);border:1px solid var(--line2);border-radius:2px;letter-spacing:.04em;
+    transition:color .16s,border-color .16s,background .16s}
+  .backall:hover{color:var(--hot2);border-color:rgba(0,224,138,.45);background:rgba(0,224,138,.07)}
+  .stage-foot{
+    position:relative;z-index:5;flex-shrink:0;
+    display:flex;align-items:flex-end;justify-content:space-between;gap:20px;
+    padding:0 22px 16px;border-top:1px solid var(--line);
+  }
+  .legend{display:flex;flex-direction:column;gap:6px;pointer-events:none}
+  .legend .lt{font-size:10px;letter-spacing:.14em;color:var(--ink3)}
+  .legend .lbar{width:190px;height:7px;border-radius:1px}
+  .legend .lax{display:flex;justify-content:space-between;width:190px;font-family:var(--mono);font-size:9.5px;color:var(--ink3)}
+  /* 结论带：整页最先被读到的一句话，压在地图上方 */
+  .verdict{
+    position:relative;z-index:6;flex-shrink:0;margin:11px 22px 13px;
+    display:flex;align-items:stretch;flex-wrap:wrap;
+    border:1px solid var(--line2);border-left:2px solid var(--hot);border-radius:2px;
+    background:linear-gradient(90deg,rgba(255,126,58,.055),rgba(10,13,12,.55) 42%);
+    min-height:54px;
+  }
+  .verdict .vz{display:flex;align-items:center;gap:12px;flex:1;min-width:0;padding:10px 16px}
+  .verdict .vz > *{animation:fadeUp .22s ease-out both}
+  .verdict .vk{flex-shrink:0;font-size:9.5px;letter-spacing:.18em;color:var(--hot);
+    border:1px solid rgba(255,126,58,.4);border-radius:2px;padding:2px 5px;margin-right:2px}
+  /* 答案不许被截断：只让「专治」清单缩 */
+  .verdict .vt{flex:0 0 auto;font-size:14px;color:var(--ink2);letter-spacing:.05em;white-space:nowrap}
+  .verdict .vt i{font-style:normal;color:var(--hot2);margin-right:7px;font-size:12px}
+  .verdict .vt b{font-size:17px;font-weight:400;color:var(--ink);letter-spacing:.02em;margin:0 1px}
+  .verdict .vdz{flex:0 1 auto;font-size:11.5px;color:var(--ink3);white-space:nowrap;overflow:hidden;
+    text-overflow:ellipsis;min-width:0;letter-spacing:.02em}
+  .verdict .vdz b{font-weight:400;color:var(--ink3);margin-right:5px;opacity:.75}
+  .verdict .vr{display:flex;align-items:center;gap:12px;padding:10px 14px;
+    border-left:1px solid var(--line);flex-shrink:0}
+  .vgo{height:30px;padding:0 13px;font-size:11.5px;letter-spacing:.04em;white-space:nowrap;
+    color:var(--hot2);border:1px solid rgba(0,224,138,.35);border-radius:2px;
+    background:rgba(0,224,138,.06);transition:background .16s,border-color .16s,color .16s}
+  .vgo:hover{background:rgba(0,224,138,.13);border-color:rgba(0,224,138,.6);color:#8CFFCD}
+  .verdict .vtop{display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--ink3)}
+  .verdict .vtop u{text-decoration:none;color:var(--ink2);white-space:nowrap;
+    border:1px solid var(--line2);border-radius:2px;padding:2px 7px;letter-spacing:.02em}
+  .verdict .vtop u em{font-family:var(--mono);font-style:normal;color:var(--hot2);margin-left:5px}
+  .verdict .vpick{font-size:11.5px;color:var(--ink3);white-space:nowrap;max-width:230px;
+    overflow:hidden;text-overflow:ellipsis}
+  .verdict .vpick b{font-weight:400;color:var(--ink)}
+  .note{font-size:10.5px;color:var(--ink3);line-height:1.6;text-align:right;max-width:520px;pointer-events:none}
+  .note b{color:var(--ink2);font-weight:500}
+
+  /* 地图右上角迷你榜：地名之外给名次和分数 */
+  .maprank{position:absolute;left:16px;top:8px;z-index:4;width:150px;
+    padding:0;pointer-events:auto;text-shadow:0 1px 3px rgba(0,0,0,.9)}
+  .maprank .mr-t{font-size:9px;letter-spacing:.16em;color:var(--ink3);margin-bottom:4px}
+  .mr-r{display:flex;align-items:center;gap:7px;width:100%;height:21px;text-align:left;
+    color:var(--ink2);font-size:11.5px;letter-spacing:.02em;border-radius:2px}
+  .mr-r:hover{color:var(--ink);background:rgba(232,238,242,.05)}
+  .mr-r i{flex-shrink:0;width:14px;font-family:var(--mono);font-style:normal;
+    font-size:9.5px;color:var(--ink3)}
+  .mr-r b{flex:1;min-width:0;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .mr-r em{flex-shrink:0;font-family:var(--mono);font-style:normal;font-size:11px;
+    color:var(--hot2);letter-spacing:0}
+  .mr-r.on i{color:var(--hot)}
+  .mr-r.on b{color:#FFD9BC}
+
+  .tip{
+    position:absolute;z-index:30;pointer-events:none;opacity:0;transition:opacity .12s;
+    background:#0A0D0C;border:1px solid var(--line2);border-radius:2px;padding:7px 10px;
+    font-size:11.5px;white-space:nowrap;box-shadow:0 8px 24px rgba(0,0,0,.5);transform:translate(12px,-50%);
+  }
+  .tip.on{opacity:1}
+  .tip .t1{color:var(--ink);letter-spacing:.04em}
+  .tip .t2{font-family:var(--mono);font-size:10px;color:var(--ink3);margin-top:2px}
+  .tip .t2 em{color:var(--hot2);font-style:normal}
+
+  /* 右侧排行 */
+  .rank{flex:1;overflow-y:auto;min-height:0;padding:0 0 8px;
+    -webkit-mask-image:linear-gradient(180deg,#000 0,#000 94%,transparent 100%);
+            mask-image:linear-gradient(180deg,#000 0,#000 94%,transparent 100%)}
+  .row{
+    display:grid;grid-template-columns:30px 1fr auto;align-items:center;gap:10px;
+    padding:9px 16px;border-bottom:1px solid rgba(232,238,242,.05);
+    cursor:pointer;transition:background .15s;position:relative;
+    animation:rowIn .32s cubic-bezier(.16,1,.3,1) both;
+    animation-delay:calc(min(var(--i,0), 11) * 13ms);
+  }
+  @keyframes rowIn{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+  @keyframes fadeUp{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+  @media (prefers-reduced-motion: reduce){
+    .row,.verdict .vz > *, .detail > *{animation:none!important}
+  }
+  .row:hover{background:rgba(232,238,242,.035)}
+  .row.on{background:rgba(255,126,58,.075)}
+  .row.on::before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--hot)}
+  .row .rk{font-family:var(--mono);font-size:12px;color:var(--ink3);font-weight:300;text-align:right}
+  .row.top1 .rk{color:var(--hot2)}
+  .row.on .rk{color:var(--hot)}
+  .row .nm{min-width:0}
+  .row .nm b{display:block;font-size:12.5px;font-weight:400;color:var(--ink);letter-spacing:.01em;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row .nm span{display:block;font-size:10px;color:var(--ink3);margin-top:2px;letter-spacing:.02em;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row .sc{font-family:var(--mono);font-size:15px;color:var(--ink2);font-weight:300;text-align:right}
+  .row.on .sc{color:var(--hot2)}
+  .row .sc u{display:block;text-decoration:none;font-size:9px;color:var(--ink3);margin-top:0;letter-spacing:.02em}
+
+  .empty{padding:30px 16px;font-size:12px;color:var(--ink3);line-height:1.8;text-align:center}
+
+  /* 详情卡 */
+  .detail{border-top:1px solid rgba(255,126,58,.42);background:#0A0D0C;flex-shrink:0;padding:15px 16px 16px;
+    box-shadow:0 -14px 24px rgba(5,7,6,.8)}
+  .detail > *{animation:fadeUp .24s ease-out both}
+  .detail .dh{display:flex;align-items:flex-start;gap:8px}
+  .detail .dh b{font-size:13px;font-weight:500;color:var(--ink);line-height:1.35;letter-spacing:.01em}
+  .detail .dh .lv{flex-shrink:0;font-size:9px;letter-spacing:.1em;color:var(--ink3);
+    border:1px solid var(--line2);border-radius:2px;padding:1px 5px;margin-top:1px}
+  .detail .dsub{margin-top:4px;font-size:10.5px;color:var(--ink3);letter-spacing:.03em}
+  .detail .kpi{display:grid;grid-template-columns:1fr 1fr;gap:1px;margin-top:12px;
+    background:var(--line);border:1px solid var(--line);border-radius:2px;overflow:hidden}
+  .detail .kpi div{background:#0B0E0D;padding:9px 10px}
+  .detail .kpi em{display:block;font-size:9px;color:var(--ink3);letter-spacing:.06em;font-style:normal;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .detail .kpi strong{display:block;font-family:var(--mono);font-size:16px;font-weight:400;color:var(--ink);margin-top:2px;letter-spacing:-.01em;white-space:nowrap}
+  .detail .kpi strong i{font-style:normal;font-size:9.5px;color:var(--ink3);margin-left:2px}
+  .detail .tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:10px}
+  .detail .tags span{font-size:9.5px;color:var(--ink2);border:1px solid var(--line2);
+    border-radius:2px;padding:2px 6px;letter-spacing:.04em}
+  .detail .tags span.k{color:var(--hot2);border-color:rgba(0,224,138,.4);background:rgba(0,224,138,.08)}
+  .detail .dfoot{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:11px;
+    padding-top:9px;border-top:1px solid var(--line)}
+  .detail .dfoot span{font-size:9.5px;color:var(--ink3);letter-spacing:.03em;white-space:nowrap}
+  .detail .dfoot b{display:block;font-family:var(--mono);font-size:12px;color:var(--ink2);white-space:nowrap;
+    font-weight:400;margin-top:2px;letter-spacing:0}
+
+  /* ---------- 明细表 ---------- */
+  .tableview{position:absolute;inset:66px 0 0 0;background:var(--bg);display:none;flex-direction:column;z-index:50}
+  .tableview.open{display:flex}
+  .tbar{display:flex;align-items:center;gap:10px;padding:12px 22px;border-bottom:1px solid var(--line);flex-shrink:0;flex-wrap:wrap}
+  .tbar .tl{font-size:11px;letter-spacing:.14em;color:var(--ink3);margin-right:2px}
+  .tchip{height:26px;padding:0 10px;font-size:11px;color:var(--ink3);
+    border:1px solid var(--line);border-radius:2px;letter-spacing:.04em;transition:.15s}
+  .tchip:hover{color:var(--ink2);border-color:var(--line2)}
+  .tchip.on{color:#FFD9BC;border-color:rgba(255,126,58,.5);background:rgba(255,126,58,.09)}
+  .tbar .sp{flex:1}
+  .tbar .cnt{font-family:var(--mono);font-size:10.5px;color:var(--ink3)}
+
+  .twrap{flex:1;overflow:auto;min-height:0}
+  table{width:100%;border-collapse:collapse;font-size:12px}
+  thead th{
+    position:sticky;top:0;z-index:2;background:#0A0D0C;text-align:right;
+    font-size:10px;font-weight:400;letter-spacing:.1em;color:var(--ink3);
+    padding:10px 12px;border-bottom:1px solid var(--line2);white-space:nowrap;cursor:pointer;
+    user-select:none;
+  }
+  thead th:hover{color:var(--ink2)}
+  thead th.l{text-align:left}
+  thead th.on{color:var(--hot2)}
+  thead th .ar{font-size:8px;margin-left:3px;opacity:.7}
+  tbody td{padding:10px 12px;text-align:right;border-bottom:1px solid rgba(232,238,242,.045);
+    font-family:var(--mono);color:#A8B4BE;white-space:nowrap;font-size:12px}
+  tbody td.l{text-align:left;font-family:var(--sans)}
+  tbody tr{cursor:pointer;transition:background .12s}
+  tbody tr:hover{background:rgba(232,238,242,.04)}
+  tbody td .h{font-size:12.5px;color:var(--ink);letter-spacing:.01em}
+  tbody td .s2{display:block;font-size:9.5px;color:var(--ink3);font-family:var(--sans);margin-top:1px}
+  tbody td .badge{display:inline-block;font-size:9px;color:var(--hot2);border:1px solid rgba(0,224,138,.4);
+    border-radius:2px;padding:0 4px;margin-left:5px;font-family:var(--sans);letter-spacing:.06em;vertical-align:1px}
+  .num-strong{color:var(--ink)!important;font-size:13px}
+  .bar-cell{display:inline-block;width:52px;height:3px;background:rgba(232,238,242,.10);border-radius:2px;
+    overflow:hidden;vertical-align:middle;margin-right:7px}
+  .bar-cell i{display:block;height:100%;background:var(--hot);opacity:.85}
+
+  /* ================= 矮屏笔记本：压缩按钮与卡片，保住人体图高度 ================= */
+  /* 中栏变窄：先砍「专治」清单，保住结论主体 */
+  @media (max-width: 1200px){
+    .maprank{display:none}
+    .verdict .vdz{display:none}
+    .verdict .vr{display:none}     /* 窄屏先让位给答案本身 */
+    .verdict .vz{gap:9px;padding:10px 12px}
+  }
+
+  @media (max-height: 880px) and (min-width: 761px){
+    .chip{height:38px}
+    .chips{gap:4px;padding:4px 14px 6px}
+    .tipcard{padding:9px 11px;margin-bottom:8px}
+    .tipcard .tc-top{margin-top:6px}
+    .tipcard .tc-note{margin-top:6px;line-height:1.5}
+    .phead{padding:12px 16px 8px}
+  }
+  @media (max-height: 780px) and (min-width: 761px){
+    .chip{height:32px}
+    .chips{padding-bottom:4px}
+    .chip b{font-size:12px}
+    .tipcard .tc-note{display:none}
+  }
+
+  /* ================= 手机竖屏 ================= */
+  @media (max-width: 760px){
+    html,body{height:auto;min-height:100%}
+    body{overflow-y:auto;overflow-x:hidden;-webkit-text-size-adjust:100%}
+    .app{height:auto;min-height:100%;display:block}
+
+    .bar{position:sticky;top:0;z-index:40;height:auto;padding:10px 14px 9px;
+      flex-wrap:wrap;gap:9px;background:#080A09;backdrop-filter:blur(10px)}
+    .brand{flex:1 0 100%;gap:10px}
+    .mark{height:22px}
+    .brand h1{font-size:16px;letter-spacing:.04em}
+    .brand p{display:none}
+    .bar-right{width:100%;justify-content:space-between;gap:8px}
+    .seg{flex:1}
+    .seg button{flex:1;height:28px;padding:0 10px;font-size:11px;letter-spacing:.02em}
+    .picker>button{height:28px;padding:0 9px 0 11px;font-size:11px}
+    .picker .pl{display:none}
+    .pop{width:min(88vw,300px);max-height:58vh;top:34px}
+
+    .main{display:block}
+    .panel.left{border-right:0;border-bottom:0}
+    .phead{padding:12px 14px 7px}
+    .phead h2{font-size:11px;letter-spacing:.1em}
+    .bodywrap{display:none}
+    .chips{display:flex;overflow-x:auto;gap:6px;padding:0 14px 12px;
+      scrollbar-width:none;-webkit-overflow-scrolling:touch}
+    .chips::-webkit-scrollbar{display:none}
+    .chip{flex:0 0 auto;width:auto;height:34px;padding:0 12px;flex-direction:row;
+      align-items:center;gap:5px}
+    .chip b{font-size:12px}
+    .chip span{display:none}
+    .tipcard{display:none}
+
+    .maprank{display:none}
+    .stage{height:auto;display:block}
+    .mapbox{height:86vw;min-height:266px;max-height:360px;flex:none}
+    .stage-top{padding:13px 14px 0;gap:8px}
+    .stage-top .big{font-size:17px;letter-spacing:.06em}
+    .stage-top .sub{display:none}
+    .backall{height:22px;padding:0 8px;font-size:10.5px}
+    .stage-foot{display:none}
+
+    .verdict{position:static;margin:0;z-index:1;flex:none;
+      display:block;border:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);
+      border-radius:0;background:#0A0D0C;min-height:0}
+    .verdict .vz{display:block;padding:11px 14px 6px}
+    .verdict .vk{display:inline-block;margin:0 0 5px;font-size:9px}
+    .verdict .vt{display:block;font-size:12.5px;margin-bottom:5px}
+    .verdict .vt b{font-size:15px}
+    .verdict .vdz{display:block;font-size:11.5px;white-space:normal;line-height:1.6;
+      overflow:visible;text-overflow:clip}
+    .verdict .vr{padding:6px 14px 11px;border-left:0;flex-wrap:wrap;gap:8px 10px}
+    .verdict .vtop{font-size:11px;flex-wrap:wrap;gap:5px}
+    .verdict .vtop u{padding:2px 6px;font-size:11px}
+    .verdict .vpick{font-size:11px;max-width:none}
+
+    .panel.right{border-left:0;border-top:0}
+    .rank{max-height:none;padding-bottom:4px}
+    .row{padding:10px 14px;grid-template-columns:26px 1fr auto;gap:9px}
+    .row .nm b{font-size:13px}
+    .row .sc{font-size:14px}
+    .detail{border-top:1px solid var(--line2);box-shadow:none;padding:14px 14px 18px}
+    .detail .dh b{font-size:14px}
+    .detail .kpi{grid-template-columns:1fr 1fr}
+    .detail .kpi strong{font-size:17px}
+    .detail .dfoot{grid-template-columns:1fr 1fr;gap:8px}
+
+    .tableview{position:fixed;inset:0;z-index:80}
+    .tbar{padding:9px 12px;gap:6px}
+    .tbar .tl{display:none}
+    .tchip{height:26px;padding:0 8px;font-size:11px}
+    thead th{padding:8px 8px;font-size:9.5px}
+    tbody td{padding:9px 8px;font-size:11.5px}
+    tbody td .h{font-size:12px}
+  }
+
+  @media (max-width: 390px){
+    .chip{height:32px;padding:0 10px}
+    .chip b{font-size:11.5px}
+    .mapbox{height:52vw}
+  }
+
+  @media (max-width:1560px){
+    .main{grid-template-columns:268px minmax(0,1fr) 366px}
+    .brand p{display:none}
+  }
+  @media (max-width:1300px){
+    .main{grid-template-columns:236px minmax(0,1fr) 330px}
+    .stage-top .big{font-size:19px}
+    .note{display:none}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header class="bar">
+    <div class="brand">
+      <div class="mark" aria-hidden="true">
+        <i style="height:9px;background:#1E4C58"></i><i style="height:14px;background:#7A4436"></i>
+        <i style="height:20px;background:#C44A32"></i><i style="height:26px;background:#63F5B4"></i>
+      </div>
+      <div>
+        <h1>疑难就医导航</h1>
+        <p>全国 109 家三甲 · 按部位找对的那一家</p>
+      </div>
+    </div>
+    <div class="bar-right">
+      <div class="seg" id="seg">
+        <button data-v="board" class="on">大屏视图</button>
+        <button data-v="table">明细表</button>
+      </div>
+      <div class="picker" id="picker">
+        <button type="button">
+          <span class="pl">地区</span>
+          <span class="pv" id="pvText">全国</span>
+          <span class="arw"></span>
+        </button>
+        <div class="pop" id="pop"></div>
+      </div>
+    </div>
+  </header>
+
+  <main class="main" id="boardView">
+
+    <aside class="panel left">
+      <div class="phead">
+        <span class="no">01</span><h2>选身体部位</h2>
+        <span class="hint" id="partHint">选部位 · 图上标位</span>
+      </div>
+      <div class="bodywrap">
+        <div class="body-stage">
+          <svg class="body-svg" id="bodySvg" viewBox="0 0 260 470"
+               preserveAspectRatio="xMidYMid meet">
+            <defs>
+              <radialGradient id="dotGrad">
+                <stop offset="0%"  stop-color="#FFA45C" stop-opacity=".95"/>
+                <stop offset="34%" stop-color="#FF8A44" stop-opacity=".78"/>
+                <stop offset="66%" stop-color="#FF7434" stop-opacity=".34"/>
+                <stop offset="100%" stop-color="#FF6A2C" stop-opacity="0"/>
+              </radialGradient>
+            </defs>
+            <g id="fig">
+              <!-- 图形数据来自 @broberg/bodymap (MIT)，几何人形，viewBox 260×470 -->
+              <path class="zframe" d="M116,84 H144 A16,16 0 0 1 160,100 V172 A16,16 0 0 1 144,188
+                       H116 A16,16 0 0 1 100,172 V100 A16,16 0 0 1 116,84 Z"/>
+              <g class="zparts">
+                <g data-zone="head"><circle cx="130" cy="40" r="26"/></g>
+                <g data-zone="neck"><rect x="120" y="62" width="20" height="16" rx="6"/></g>
+                <g data-zone="chest"><path d="M116,84 H144 A16,16 0 0 1 160,100 V140 H100 V100 A16,16 0 0 1 116,84 Z"/></g>
+                <g data-zone="abdomen"><path d="M100,140 H160 V172 A16,16 0 0 1 144,188 H116 A16,16 0 0 1 100,172 Z"/></g>
+                <g data-zone="pelvis"><rect x="106" y="190" width="48" height="30" rx="13"/></g>
+                <g data-zone="upper">
+                  <circle cx="88" cy="98" r="14"/><rect x="66" y="104" width="18" height="54" rx="9"/>
+                  <circle cx="73" cy="164" r="10"/><rect x="62" y="174" width="16" height="50" rx="8"/>
+                  <circle cx="68" cy="230" r="8"/><ellipse cx="67" cy="250" rx="11" ry="13"/>
+                  <circle cx="172" cy="98" r="14"/><rect x="176" y="104" width="18" height="54" rx="9"/>
+                  <circle cx="187" cy="164" r="10"/><rect x="182" y="174" width="16" height="50" rx="8"/>
+                  <circle cx="192" cy="230" r="8"/><ellipse cx="193" cy="250" rx="11" ry="13"/>
+                </g>
+                <g data-zone="lower">
+                  <rect x="104" y="224" width="22" height="80" rx="11"/><rect x="134" y="224" width="22" height="80" rx="11"/>
+                  <circle cx="115" cy="312" r="13"/><circle cx="145" cy="312" r="13"/>
+                  <rect x="106" y="322" width="18" height="74" rx="9"/><rect x="136" y="322" width="18" height="74" rx="9"/>
+                  <circle cx="115" cy="404" r="9"/><circle cx="145" cy="404" r="9"/>
+                  <ellipse cx="115" cy="424" rx="14" ry="10"/><ellipse cx="145" cy="424" rx="14" ry="10"/>
+                </g>
+              </g>
+              <circle class="focus-dot" id="focusDot" cx="130" cy="235" r="0" fill="url(#dotGrad)"/>
+            </g>
+          </svg>
+        </div>
+      </div>
+      <div class="chips" id="chips"></div>
+      <div class="tipcard" id="tipcard"></div>
+    </aside>
+
+    <section class="stage" id="stage">
+      <div class="stage-top">
+        <span class="no">02</span>
+        <div class="big" id="stageTitle">全国</div>
+        <div class="sub" id="stageSub"></div>
+        <button class="backall" id="backAll" hidden>← 全国</button>
+      </div>
+      <div class="verdict" id="verdict"></div>
+      <div class="mapbox" id="mapbox">
+        <canvas id="map"></canvas>
+        <div class="maprank" id="mapRank"></div>
+        <div class="tip" id="tip"><div class="t1"></div><div class="t2"></div></div>
+      </div>
+      <div class="stage-foot">
+        <div class="legend">
+          <div class="lt">省级专科能力 · 该省最高分</div>
+          <div class="lbar" id="lbar"></div>
+          <div class="lax" id="lax"><span>55 较弱</span><span>77 中等</span><span>99 顶尖</span></div>
+        </div>
+        <div class="note">
+          <b>演示数据</b>：医院名称与城市为真实实体，评分及所有指标为构造值，
+          不代表卫健委、复旦榜或任何官方排名。就医请以医院官方渠道与线下分诊为准。
+        </div>
+      </div>
+    </section>
+
+    <aside class="panel right">
+      <div class="phead">
+        <span class="no">03</span><h2 id="rankTitle">全国排行</h2>
+        <span class="hint" id="rankHint"></span>
+      </div>
+      <div class="rank" id="rank"></div>
+      <div class="detail" id="detail"></div>
+    </aside>
+
+  </main>
+
+  <section class="tableview" id="tableView">
+    <div class="tbar">
+      <span class="tl">部位</span>
+      <div id="tchips" style="display:flex;flex-wrap:wrap;gap:5px"></div>
+      <span class="sp"></span>
+      <span class="cnt" id="tcount"></span>
+    </div>
+    <div class="twrap">
+      <table>
+        <thead><tr id="thead"></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+</div>
+
+<script>
+"use strict";
+
+/* ============ 数据 ============ */
+const GEO = [["北京市",110000,116.405,39.905,[[117.35,40.58,117.43,40.58,117.41,40.61,117.51,40.66,116.96,40.71,116.71,40.91,116.7,41.02,116.65,41.06,116.6,40.97,116.46,40.98,116.48,40.9,116.34,40.93,116.47,40.77,116.31,40.75,116.25,40.79,116.16,40.66,115.98,40.58,115.91,40.62,115.76,40.54,115.77,40.44,115.92,40.35,115.97,40.26,115.85,40.15,115.77,40.18,115.45,40.03,115.43,39.95,115.57,39.82,115.44,39.79,115.49,39.74,115.48,39.65,115.52,39.6,115.67,39.62,115.81,39.51,115.91,39.6,115.96,39.56,115.98,39.6,116.2,39.59,116.26,39.5,116.43,39.44,116.4,39.53,116.44,39.51,116.52,39.6,116.79,39.6,116.91,39.68,116.9,39.76,116.95,39.78,116.92,39.85,116.78,39.89,116.78,40.03,117.03,40.03,117.35,40.14,117.39,40.23,117.23,40.37,117.26,40.44,117.21,40.5,117.35,40.58]]],["天津市",120000,117.19,39.126,[[117.77,39.4,117.87,39.41,117.93,39.57,117.77,39.6,117.72,39.53,117.71,39.58,117.65,39.58,117.67,39.67,117.58,39.73,117.51,39.9,117.55,40.0,117.78,39.97,117.79,40.01,117.74,40.02,117.78,40.06,117.68,40.08,117.55,40.23,117.42,40.25,117.35,40.14,117.19,40.07,117.16,39.88,117.25,39.83,117.16,39.82,117.21,39.76,117.16,39.75,117.18,39.65,116.96,39.64,116.93,39.71,116.81,39.62,116.82,39.48,116.79,39.47,116.88,39.43,116.82,39.37,116.89,39.34,116.86,39.22,116.91,39.11,116.87,39.05,116.75,39.03,116.71,38.93,116.75,38.75,116.86,38.74,116.88,38.68,117.07,38.68,117.11,38.58,117.21,38.64,117.25,38.56,117.73,38.68,117.74,38.75,117.65,38.79,117.65,38.83,117.85,38.86,117.9,38.95,117.86,38.96,117.84,39.06,117.87,39.12,118.06,39.23,117.85,39.36,117.67,39.36,117.67,39.32,117.52,39.36,117.6,39.42,117.77,39.4]]],["河北省",130000,114.502,38.045,[[117.47,40.65,117.43,40.58,117.27,40.56,117.21,40.5,117.26,40.44,117.23,40.37,117.35,40.23,117.55,40.23,117.68,40.08,117.78,40.06,117.74,40.02,117.79,40.01,117.78,39.97,117.55,40.0,117.51,39.95,117.55,39.78,117.67,39.67,117.64,39.6,117.72,39.53,117.77,39.6,117.93,39.57,117.81,39.35,118.02,39.29,118.06,39.26,118.03,39.2,118.13,39.18,118.23,39.03,118.37,39.02,118.49,38.91,118.6,38.97,118.53,39.09,118.58,39.13,118.95,39.18,118.89,39.12,118.93,39.12,119.19,39.34,119.27,39.36,119.32,39.41,119.27,39.5,119.37,39.73,119.54,39.81,119.54,39.89,119.87,39.96,119.85,40.03,119.74,40.1,119.75,40.21,119.64,40.23,119.56,40.55,119.26,40.54,119.23,40.6,119.14,40.63,119.18,40.68,119.05,40.66,118.85,40.82,118.9,40.96,119.0,40.97,119.01,41.01,118.94,41.05,119.08,41.1,119.24,41.31,118.89,41.3,118.84,41.37,118.74,41.32,118.35,41.34,118.35,41.43,118.27,41.47,118.3,41.55,118.22,41.6,118.13,41.73,118.18,41.81,118.29,41.77,118.34,41.85,118.27,41.93,118.31,41.99,118.24,42.02,118.3,42.06,118.24,42.09,118.19,42.03,118.12,42.04,118.16,42.08,118.1,42.11,118.11,42.17,117.98,42.23,118.06,42.3,118.02,42.39,117.8,42.61,117.48,42.6,117.39,42.52,117.39,42.46,117.1,42.48,116.92,42.4,116.89,42.37,116.9,42.19,116.79,42.2,116.89,42.09,116.88,42.02,116.8,41.98,116.55,41.93,116.51,41.97,116.39,41.94,116.41,41.98,116.37,42.01,116.31,42.0,116.19,41.86,116.12,41.86,116.1,41.78,116.01,41.8,115.92,41.95,115.83,41.94,115.35,41.71,115.32,41.69,115.38,41.6,115.29,41.62,115.2,41.57,115.1,41.62,114.86,41.6,114.9,41.7,114.87,41.81,114.94,41.85,114.9,42.02,114.79,42.15,114.51,42.11,114.47,42.03,114.51,41.98,114.35,41.95,114.2,41.79,114.26,41.62,114.23,41.51,114.1,41.54,113.93,41.49,113.87,41.41,113.94,41.39,113.9,41.32,114.02,41.23,113.82,41.1,114.06,40.93,114.04,40.83,114.28,40.59,114.27,40.47,114.31,40.37,114.53,40.35,114.47,40.27,114.1,40.19,114.09,40.07,113.99,40.11,113.91,40.02,114.03,39.99,114.05,39.92,114.21,39.92,114.22,39.86,114.4,39.87,114.41,39.65,114.52,39.56,114.57,39.57,114.43,39.31,114.42,39.24,114.48,39.22,114.39,39.18,114.35,39.08,114.11,39.05,114.05,39.14,113.9,39.07,113.77,38.96,113.78,38.89,113.86,38.83,113.84,38.76,113.72,38.71,113.7,38.65,113.61,38.65,113.56,38.56,113.54,38.27,113.72,38.17,113.83,38.17,113.81,38.12,113.88,38.06,113.87,37.99,114.04,37.76,113.99,37.71,114.14,37.68,113.89,37.24,113.77,37.15,113.77,36.86,113.7,36.88,113.68,36.79,113.47,36.71,113.51,36.71,113.49,36.64,113.59,36.55,113.55,36.49,113.59,36.46,113.81,36.33,113.88,36.35,113.91,36.31,113.96,36.35,114.17,36.25,114.35,36.26,114.59,36.12,114.91,36.14,114.91,36.05,115.0,36.07,115.06,36.18,115.2,36.21,115.31,36.09,115.37,36.1,115.48,36.15,115.47,36.25,115.42,36.32,115.37,36.31,115.27,36.5,115.48,36.76,115.68,36.81,115.91,37.21,115.97,37.24,115.98,37.34,116.24,37.36,116.29,37.4,116.23,37.43,116.22,37.48,116.28,37.47,116.34,37.58,116.43,37.47,116.8,37.85,117.44,37.85,117.59,38.07,117.7,38.08,117.77,38.13,117.96,38.38,117.78,38.37,117.64,38.53,117.69,38.54,117.64,38.54,117.64,38.63,117.25,38.56,117.21,38.64,117.11,38.58,117.07,38.68,116.88,38.68,116.86,38.74,116.75,38.75,116.71,38.93,116.75,39.03,116.87,39.05,116.91,39.11,116.86,39.22,116.89,39.34,116.82,39.37,116.88,39.43,116.79,39.47,116.82,39.48,116.81,39.62,116.52,39.6,116.44,39.51,116.4,39.53,116.43,39.44,116.26,39.5,116.2,39.59,115.98,39.6,115.96,39.56,115.91,39.6,115.81,39.51,115.75,39.52,115.67,39.62,115.52,39.6,115.49,39.74,115.44,39.75,115.57,39.82,115.43,39.95,115.45,40.03,115.77,40.18,115.85,40.15,115.97,40.26,115.92,40.35,115.77,40.44,115.76,40.54,115.91,40.62,115.98,40.58,116.16,40.66,116.25,40.79,116.45,40.77,116.34,40.93,116.48,40.9,116.46,40.98,116.6,40.97,116.62,41.05,116.69,41.04,116.71,40.91,116.96,40.71,117.51,40.66,117.47,40.65],[117.21,40.08,117.03,40.03,116.78,40.03,116.78,39.89,116.92,39.85,116.95,39.78,116.9,39.76,116.89,39.69,116.93,39.71,116.98,39.64,117.18,39.65,117.16,39.75,117.21,39.76,117.16,39.82,117.25,39.83,117.16,39.88,117.15,39.94,117.21,40.08]]],["山西省",140000,112.549,37.857,[[110.38,34.6,110.71,34.61,110.75,34.65,110.82,34.62,110.92,34.73,110.98,34.71,111.15,34.81,111.57,34.84,111.68,34.95,111.66,34.98,111.81,35.06,112.06,35.06,112.06,35.28,112.3,35.25,112.29,35.22,112.64,35.23,112.63,35.26,112.77,35.21,112.99,35.3,113.0,35.36,113.13,35.33,113.19,35.45,113.3,35.43,113.31,35.48,113.5,35.53,113.55,35.66,113.63,35.63,113.58,35.82,113.66,35.84,113.65,35.99,113.69,36.03,113.66,36.13,113.71,36.13,113.65,36.17,113.7,36.18,113.73,36.36,113.71,36.42,113.55,36.49,113.59,36.55,113.49,36.64,113.51,36.71,113.47,36.71,113.68,36.79,113.7,36.88,113.77,36.86,113.77,37.15,113.89,37.24,114.14,37.68,113.99,37.71,114.04,37.76,113.87,37.99,113.88,38.06,113.81,38.12,113.83,38.17,113.72,38.17,113.54,38.27,113.56,38.56,113.61,38.65,113.7,38.65,113.72,38.71,113.84,38.76,113.86,38.83,113.78,38.89,113.77,38.96,113.9,39.07,114.05,39.14,114.11,39.05,114.35,39.08,114.39,39.18,114.48,39.22,114.42,39.24,114.43,39.31,114.57,39.57,114.52,39.56,114.41,39.65,114.4,39.87,114.22,39.86,114.21,39.92,114.05,39.92,114.03,39.99,113.91,40.02,113.99,40.11,114.09,40.07,114.1,40.19,114.47,40.27,114.53,40.35,114.31,40.37,114.27,40.47,114.28,40.59,114.13,40.74,114.06,40.71,114.06,40.53,113.85,40.46,113.79,40.52,113.56,40.35,113.32,40.32,113.25,40.41,113.03,40.37,112.9,40.33,112.85,40.21,112.74,40.17,112.46,40.3,112.31,40.26,111.97,39.8,111.94,39.62,111.78,39.59,111.5,39.66,111.45,39.64,111.43,39.51,111.36,39.43,111.14,39.41,111.13,39.37,111.25,39.3,111.14,39.06,110.98,38.97,111.01,38.85,110.88,38.63,110.92,38.58,110.87,38.45,110.78,38.44,110.75,38.37,110.58,38.3,110.57,38.22,110.51,38.19,110.52,37.96,110.74,37.77,110.71,37.71,110.78,37.68,110.8,37.56,110.74,37.45,110.64,37.44,110.63,37.37,110.7,37.35,110.69,37.29,110.43,37.01,110.38,37.02,110.42,36.96,110.38,36.88,110.42,36.86,110.41,36.78,110.45,36.74,110.39,36.68,110.5,36.58,110.45,36.16,110.61,35.63,110.37,35.25,110.37,35.13,110.23,34.88,110.23,34.69,110.3,34.61,110.38,34.6]]],["内蒙古自治区",150000,111.671,40.818,[[97.17,42.8,97.85,41.66,97.61,41.48,97.63,41.44,97.97,41.1,98.33,40.92,98.34,40.57,98.63,40.68,98.57,40.75,98.67,40.77,98.69,40.69,98.8,40.61,98.79,40.71,98.98,40.78,99.1,40.68,99.17,40.75,99.17,40.86,99.57,40.85,99.67,40.93,100.11,40.88,100.24,40.72,100.24,40.62,100.17,40.54,100.17,40.28,100.01,40.2,99.93,40.06,99.84,40.01,99.44,39.89,99.82,39.86,99.9,39.79,100.25,39.69,100.33,39.51,100.5,39.48,100.5,39.4,100.84,39.41,100.84,39.03,100.96,39.01,100.97,38.95,101.23,39.02,101.2,38.94,101.24,38.86,101.34,38.85,101.33,38.78,101.56,38.71,101.6,38.66,101.67,38.69,101.78,38.66,102.08,38.89,101.83,39.09,101.9,39.11,102.45,39.26,102.62,39.17,103.01,39.1,103.34,39.33,103.85,39.46,104.09,39.42,104.05,39.3,104.17,39.16,104.2,38.99,104.04,38.9,103.86,38.64,103.42,38.4,103.53,38.16,103.37,38.09,103.36,38.04,103.41,37.86,103.68,37.78,104.18,37.41,104.41,37.46,104.43,37.52,105.03,37.58,105.32,37.7,105.6,37.7,105.62,37.78,105.76,37.8,105.84,38.0,105.77,38.12,105.87,38.3,105.82,38.37,105.85,38.64,105.91,38.79,105.99,38.86,105.97,38.91,106.06,38.97,106.15,39.15,106.29,39.15,106.28,39.26,106.51,39.27,106.6,39.38,106.78,39.37,106.8,39.21,106.97,39.03,106.95,38.94,106.71,38.72,106.6,38.39,106.48,38.32,106.94,38.13,107.19,38.15,107.44,38.0,107.41,37.95,107.98,37.79,108.03,37.65,108.13,37.62,108.25,37.67,108.78,37.68,108.83,37.99,108.8,38.05,108.88,38.01,108.93,37.92,109.07,38.02,109.07,38.09,108.94,38.21,109.05,38.43,109.28,38.62,109.37,38.63,109.34,38.7,109.51,38.83,109.55,38.81,109.62,38.85,109.67,38.98,109.76,39.06,109.85,39.12,109.92,39.11,109.89,39.14,109.96,39.19,109.87,39.24,109.9,39.27,109.96,39.21,110.22,39.28,110.14,39.39,110.15,39.45,110.39,39.31,110.43,39.38,110.52,39.38,110.63,39.27,110.7,39.27,110.89,39.51,111.14,39.59,111.15,39.53,111.06,39.45,111.09,39.38,111.17,39.42,111.34,39.42,111.43,39.51,111.45,39.64,111.5,39.66,111.78,39.59,111.94,39.62,111.97,39.8,112.31,40.26,112.46,40.3,112.74,40.17,112.85,40.21,112.9,40.33,113.03,40.37,113.25,40.41,113.32,40.32,113.5,40.33,113.79,40.52,113.85,40.46,114.06,40.53,114.06,40.71,114.13,40.74,114.04,40.83,114.06,40.93,113.82,41.1,114.02,41.23,113.9,41.32,113.94,41.39,113.87,41.41,114.03,41.53,114.23,41.51,114.26,41.62,114.2,41.79,114.35,41.95,114.51,41.98,114.48,42.06,114.56,42.13,114.75,42.12,114.79,42.15,114.86,42.1,114.94,41.85,114.87,41.81,114.9,41.7,114.86,41.6,115.1,41.62,115.2,41.57,115.29,41.62,115.38,41.6,115.32,41.69,115.35,41.71,115.83,41.94,115.92,41.95,116.01,41.8,116.1,41.78,116.12,41.86,116.19,41.86,116.31,42.0,116.37,42.01,116.41,41.98,116.39,41.94,116.51,41.97,116.55,41.93,116.8,41.98,116.88,42.02,116.89,42.09,116.79,42.2,116.9,42.19,116.89,42.37,116.92,42.4,117.1,42.48,117.39,42.46,117.39,42.52,117.48,42.6,117.67,42.58,117.78,42.62,118.02,42.39,118.06,42.3,117.98,42.23,118.11,42.17,118.1,42.11,118.16,42.08,118.12,42.04,118.19,42.03,118.24,42.09,118.3,42.06,118.24,42.02,118.31,41.99,118.27,41.93,118.34,41.85,118.29,41.77,118.18,41.81,118.13,41.73,118.22,41.6,118.3,41.55,118.27,41.47,118.35,41.43,118.38,41.31,118.53,41.36,118.74,41.32,118.84,41.37,118.89,41.3,119.2,41.28,119.38,41.42,119.41,41.5,119.36,41.57,119.42,41.57,119.31,41.66,119.29,41.79,119.38,42.09,119.24,42.2,119.5,42.39,119.57,42.36,119.54,42.3,119.62,42.25,119.84,42.22,119.85,42.1,120.04,41.82,120.04,41.71,120.1,41.7,120.19,41.85,120.29,41.88,120.27,41.93,120.46,42.02,120.49,42.07,120.47,42.11,120.88,42.27,121.07,42.25,121.39,42.47,121.61,42.52,121.7,42.44,121.89,42.56,121.94,42.69,122.06,42.72,122.2,42.69,122.2,42.73,122.4,42.68,122.46,42.76,122.37,42.78,122.35,42.83,122.44,42.84,122.62,42.77,122.73,42.79,122.85,42.71,122.89,42.77,123.06,42.77,123.23,42.83,123.17,42.86,123.26,42.99,123.47,43.04,123.57,43.0,123.7,43.37,123.61,43.37,123.49,43.45,123.42,43.41,123.32,43.49,123.3,43.55,123.45,43.55,123.42,43.6,123.51,43.59,123.54,43.63,123.47,43.85,123.33,44.03,123.39,44.16,123.13,44.37,123.12,44.51,122.76,44.37,122.68,44.29,122.48,44.24,122.27,44.26,122.29,44.48,122.13,44.58,122.1,44.67,122.16,44.73,122.1,44.74,122.17,44.77,122.1,44.78,122.05,44.91,122.11,45.14,122.23,45.21,122.24,45.28,122.15,45.3,122.17,45.44,122.0,45.51,121.97,45.69,121.71,45.7,121.64,45.75,121.82,45.88,121.76,46.0,121.84,46.02,122.04,45.96,122.09,45.88,122.25,45.8,122.37,45.86,122.36,45.92,122.45,45.92,122.5,45.79,122.56,45.82,122.67,45.7,122.74,45.71,122.79,45.77,122.75,45.83,122.83,45.91,122.79,46.07,123.05,46.1,123.18,46.25,123.01,46.43,123.0,46.57,123.05,46.58,123.05,46.62,123.23,46.59,123.28,46.66,123.6,46.69,123.61,46.89,123.56,46.83,123.51,46.83,123.53,46.94,123.42,46.93,123.3,47.0,123.4,46.94,123.37,46.84,123.22,46.85,123.16,46.74,123.0,46.73,122.91,46.81,122.9,46.96,122.79,46.94,122.77,46.97,122.85,47.07,122.62,47.12,122.42,47.35,122.51,47.4,122.59,47.55,123.16,47.78,123.3,47.95,123.58,48.05,124.26,48.54,124.31,48.5,124.32,48.35,124.42,48.25,124.42,48.18,124.48,48.17,124.42,48.09,124.53,48.15,124.58,48.3,124.52,48.38,124.51,48.45,124.56,48.47,124.52,48.56,124.6,48.63,124.65,48.83,124.81,49.02,124.81,49.12,124.91,49.18,125.12,49.13,125.22,49.19,125.27,49.45,125.21,49.54,125.23,49.6,125.13,49.66,125.22,49.67,125.22,49.8,125.18,49.83,125.25,49.87,125.19,49.96,125.33,50.07,125.26,50.1,125.38,50.14,125.34,50.16,125.45,50.22,125.46,50.3,125.55,50.36,125.54,50.42,125.83,50.56,125.79,50.68,125.83,50.7,125.76,50.75,125.85,50.77,125.96,50.9,126.0,50.87,126.07,50.97,126.06,51.04,125.98,51.08,125.99,51.12,125.86,51.15,125.85,51.21,125.76,51.23,125.35,51.62,125.13,51.66,125.05,51.53,124.93,51.5,124.94,51.45,124.86,51.38,124.63,51.33,124.49,51.38,124.41,51.27,124.24,51.34,123.93,51.3,123.71,51.4,123.66,51.32,123.44,51.27,123.29,51.25,123.0,51.31,122.85,51.48,122.87,51.56,122.71,51.89,122.73,51.98,122.68,51.97,122.63,52.07,122.63,52.14,122.74,52.15,122.79,52.25,122.48,52.3,122.45,52.39,122.17,52.51,121.95,52.3,121.71,52.32,121.64,52.44,121.18,52.6,121.59,52.82,121.72,53.0,121.79,53.02,121.82,53.06,121.75,53.15,121.67,53.17,121.68,53.24,121.5,53.34,120.82,53.27,120.84,53.24,120.3,52.87,120.03,52.77,120.08,52.59,120.46,52.65,120.73,52.54,120.69,52.51,120.63,52.32,120.76,52.26,120.79,52.16,120.66,51.93,120.48,51.89,120.17,51.68,120.09,51.68,119.97,51.4,119.91,51.39,119.95,51.36,119.81,51.28,119.82,51.21,119.76,51.21,119.76,51.09,119.49,50.88,119.51,50.76,119.28,50.6,119.22,50.41,119.13,50.39,119.19,50.35,119.36,50.36,119.38,50.32,119.32,50.22,119.35,50.17,119.09,49.99,118.57,49.93,118.48,49.83,118.39,49.83,118.38,49.78,118.22,49.73,118.08,49.62,117.87,49.59,117.81,49.52,117.49,49.63,117.07,49.7,116.72,49.85,116.05,48.87,116.08,48.82,115.8,48.51,115.82,48.26,115.53,48.16,115.58,47.92,115.94,47.68,116.27,47.88,116.45,47.84,116.79,47.9,117.09,47.82,117.38,47.64,117.81,48.02,118.12,48.05,118.57,47.99,118.77,47.77,119.13,47.66,119.15,47.54,119.37,47.48,119.32,47.43,119.72,47.2,119.86,46.92,119.93,46.9,119.91,46.67,119.8,46.68,119.78,46.63,119.68,46.58,119.56,46.63,119.37,46.6,119.12,46.64,119.01,46.75,118.91,46.73,118.91,46.78,118.85,46.77,118.79,46.69,118.32,46.74,117.75,46.52,117.6,46.6,117.42,46.58,117.45,46.53,117.37,46.36,116.83,46.38,116.59,46.29,116.27,45.97,116.24,45.88,116.29,45.78,116.17,45.69,116.04,45.69,115.7,45.46,115.36,45.39,114.98,45.38,114.75,45.44,114.55,45.39,114.46,45.21,114.12,44.96,113.91,44.92,113.63,44.75,112.85,44.84,112.6,44.93,112.44,45.07,112.07,45.1,111.9,45.05,111.76,44.97,111.62,44.78,111.57,44.58,111.42,44.36,111.66,44.06,111.87,43.94,111.96,43.82,111.95,43.69,111.79,43.67,111.56,43.49,111.46,43.49,111.02,43.33,110.44,42.78,110.11,42.64,109.73,42.58,109.54,42.47,109.03,42.46,108.85,42.4,108.24,42.46,107.94,42.4,107.57,42.41,107.47,42.46,107.27,42.36,106.79,42.29,105.74,41.95,105.23,41.75,105.01,41.58,104.92,41.65,104.52,41.66,104.53,41.88,103.87,41.8,103.42,41.88,102.71,42.15,102.45,42.14,102.07,42.23,101.8,42.5,100.86,42.67,100.33,42.69,100.27,42.64,99.97,42.65,99.51,42.57,98.2,42.65,97.17,42.8]]],["辽宁省",210000,123.429,41.797,[[123.53,39.79,123.55,39.76,123.65,39.82,124.1,39.82,124.15,39.75,124.24,39.93,124.37,40.02,124.35,40.08,124.72,40.32,124.74,40.37,124.91,40.48,125.04,40.47,125.02,40.53,125.28,40.66,125.42,40.64,125.42,40.67,125.59,40.79,125.69,40.77,125.64,40.8,125.71,40.87,125.65,40.92,125.58,40.89,125.59,40.93,125.67,40.97,125.71,41.1,125.79,41.17,125.74,41.18,125.75,41.25,125.65,41.26,125.64,41.34,125.55,41.4,125.45,41.68,125.32,41.68,125.34,41.77,125.29,41.82,125.31,41.92,125.35,41.93,125.3,41.97,125.49,42.14,125.37,42.18,125.31,42.15,125.3,42.29,125.18,42.31,125.19,42.43,125.07,42.5,125.1,42.62,125.01,42.63,124.98,42.8,124.87,42.79,124.84,43.03,124.88,43.13,124.69,43.05,124.59,42.91,124.47,42.85,124.37,42.88,124.44,42.96,124.33,43.0,124.43,43.08,124.27,43.18,124.28,43.23,124.03,43.28,123.9,43.36,123.8,43.49,123.71,43.42,123.7,43.27,123.57,43.0,123.47,43.04,123.26,42.99,123.17,42.86,123.23,42.83,123.06,42.77,122.89,42.77,122.85,42.71,122.73,42.79,122.62,42.77,122.44,42.84,122.35,42.83,122.37,42.78,122.46,42.76,122.4,42.68,122.2,42.73,122.2,42.69,122.06,42.72,121.94,42.69,121.89,42.56,121.7,42.44,121.61,42.52,121.39,42.47,121.07,42.25,120.88,42.27,120.47,42.11,120.49,42.07,120.46,42.02,120.27,41.93,120.29,41.88,120.19,41.85,120.1,41.7,120.04,41.71,120.04,41.82,119.85,42.1,119.84,42.22,119.62,42.25,119.54,42.3,119.57,42.36,119.5,42.39,119.24,42.2,119.38,42.09,119.29,41.79,119.31,41.66,119.42,41.59,119.36,41.57,119.4,41.47,119.08,41.1,118.94,41.05,119.01,41.01,119.0,40.97,118.9,40.96,118.85,40.82,119.05,40.66,119.18,40.68,119.14,40.63,119.23,40.6,119.26,40.54,119.56,40.55,119.64,40.23,119.75,40.21,119.74,40.1,119.85,40.03,119.85,39.99,120.49,40.2,120.62,40.46,120.82,40.59,120.83,40.67,121.03,40.71,120.97,40.81,121.09,40.8,121.13,40.87,121.44,40.83,121.44,40.88,121.5,40.88,121.55,40.82,121.82,40.89,121.84,40.83,121.93,40.8,121.95,40.68,122.15,40.67,122.13,40.61,122.25,40.52,122.27,40.48,122.22,40.48,122.25,40.45,122.19,40.42,122.2,40.38,122.14,40.37,122.11,40.32,122.04,40.32,122.03,40.24,121.94,40.24,122.0,40.13,121.82,40.03,121.76,39.93,121.54,39.87,121.47,39.8,121.5,39.7,121.45,39.62,121.23,39.55,121.3,39.48,121.25,39.46,121.27,39.37,121.43,39.36,121.52,39.29,121.72,39.36,121.67,39.28,121.59,39.26,121.63,39.23,121.59,39.23,121.6,39.17,121.68,39.12,121.63,39.08,121.59,39.15,121.56,39.13,121.6,39.1,121.51,39.03,121.37,39.06,121.32,39.01,121.34,38.98,121.09,38.92,121.14,38.72,121.36,38.82,121.71,38.87,121.72,38.92,121.62,38.95,121.67,39.01,121.79,39.02,121.86,38.94,121.92,38.97,121.85,39.04,122.06,39.06,122.05,39.1,122.17,39.16,122.12,39.21,122.41,39.41,122.53,39.42,122.86,39.6,122.97,39.59,123.01,39.66,123.21,39.67,123.29,39.7,123.27,39.75,123.39,39.72,123.53,39.79]]],["吉林省",220000,125.325,43.887,[[129.6,42.42,129.63,42.46,129.7,42.43,129.75,42.47,129.82,42.85,129.87,42.97,129.95,43.01,129.96,42.98,130.14,42.98,130.1,42.92,130.14,42.9,130.28,42.89,130.26,42.71,130.39,42.6,130.45,42.61,130.44,42.55,130.52,42.62,130.58,42.44,130.65,42.43,130.57,42.51,130.63,42.6,130.59,42.67,130.41,42.73,130.8,42.88,131.04,42.86,131.03,42.93,131.15,42.94,131.1,43.02,131.21,43.13,131.21,43.24,131.31,43.39,131.32,43.5,131.14,43.43,131.03,43.51,130.86,43.44,130.82,43.5,130.62,43.59,130.63,43.62,130.41,43.65,130.42,43.75,130.34,43.96,130.37,44.04,130.08,43.84,130.03,43.85,130.02,43.96,129.95,44.03,129.87,44.01,129.74,43.88,129.47,43.87,129.35,43.8,129.25,43.82,129.21,43.78,129.23,43.59,129.01,43.52,128.88,43.54,128.73,43.74,128.76,43.86,128.64,43.89,128.64,43.95,128.47,44.16,128.45,44.34,128.48,44.38,128.37,44.51,128.21,44.43,128.17,44.35,128.05,44.35,128.1,44.29,128.06,44.25,128.1,44.23,128.06,44.17,128.09,44.13,127.91,44.06,127.78,44.07,127.73,44.1,127.71,44.2,127.68,44.17,127.59,44.23,127.62,44.28,127.49,44.41,127.47,44.52,127.54,44.52,127.56,44.58,127.18,44.64,127.05,44.57,126.98,44.82,127.09,44.95,126.96,45.13,126.79,45.14,126.57,45.25,126.24,45.14,126.0,45.16,125.7,45.35,125.69,45.51,125.42,45.49,125.36,45.39,125.32,45.42,125.1,45.38,125.03,45.49,124.91,45.54,124.89,45.44,124.4,45.44,124.35,45.55,124.26,45.56,124.23,45.63,124.16,45.62,124.14,45.69,124.0,45.77,124.06,45.8,124.06,45.89,124.0,45.91,123.97,45.97,124.04,46.02,123.96,46.29,123.92,46.26,123.9,46.3,123.57,46.22,123.25,46.27,123.13,46.21,123.11,46.13,123.05,46.1,122.79,46.07,122.83,45.91,122.75,45.83,122.79,45.77,122.74,45.71,122.67,45.7,122.56,45.82,122.5,45.79,122.45,45.92,122.36,45.92,122.37,45.86,122.25,45.8,122.09,45.88,122.04,45.96,121.84,46.02,121.76,46.0,121.82,45.88,121.64,45.75,121.71,45.7,121.97,45.69,122.0,45.51,122.17,45.44,122.15,45.3,122.24,45.28,122.23,45.21,122.11,45.14,122.05,44.91,122.1,44.78,122.17,44.77,122.1,44.74,122.16,44.73,122.1,44.67,122.13,44.58,122.29,44.48,122.27,44.26,122.48,44.24,122.68,44.29,122.76,44.37,123.12,44.51,123.13,44.37,123.39,44.16,123.33,44.03,123.4,43.98,123.37,43.97,123.52,43.71,123.51,43.59,123.42,43.6,123.45,43.55,123.3,43.55,123.42,43.41,123.49,43.45,123.61,43.37,123.7,43.37,123.75,43.47,123.86,43.46,123.9,43.36,124.03,43.28,124.28,43.23,124.27,43.18,124.43,43.08,124.33,43.0,124.44,42.96,124.37,42.88,124.47,42.85,124.59,42.91,124.69,43.05,124.88,43.13,124.84,43.03,124.87,42.79,124.98,42.8,125.01,42.63,125.1,42.62,125.07,42.5,125.19,42.43,125.18,42.31,125.3,42.29,125.31,42.15,125.37,42.18,125.49,42.14,125.29,41.96,125.35,41.93,125.31,41.92,125.32,41.68,125.45,41.68,125.55,41.4,125.64,41.34,125.65,41.26,125.75,41.25,125.74,41.18,125.79,41.17,125.58,40.89,125.65,40.92,125.71,40.87,125.78,40.9,125.82,40.87,126.04,40.93,126.12,41.09,126.3,41.17,126.44,41.35,126.54,41.37,126.5,41.41,126.61,41.67,126.69,41.67,126.72,41.71,126.69,41.75,126.8,41.7,126.93,41.81,127.05,41.74,127.04,41.68,127.18,41.6,127.12,41.54,127.29,41.5,127.25,41.49,127.55,41.48,127.64,41.41,128.0,41.44,128.11,41.36,128.2,41.41,128.32,41.58,128.11,41.79,128.11,41.95,128.03,42.0,128.6,42.01,128.74,42.05,128.95,42.03,128.97,42.1,129.22,42.21,129.18,42.26,129.26,42.34,129.24,42.38,129.33,42.39,129.37,42.46,129.55,42.36,129.6,42.42]]],["黑龙江省",230000,126.642,45.757,[[123.57,46.22,123.85,46.3,123.92,46.26,123.96,46.29,124.04,46.02,123.99,46.01,123.97,45.94,124.07,45.84,124.0,45.77,124.14,45.69,124.16,45.62,124.23,45.63,124.26,45.56,124.35,45.55,124.4,45.44,124.89,45.44,124.91,45.54,125.03,45.49,125.1,45.38,125.32,45.42,125.36,45.39,125.42,45.49,125.69,45.51,125.7,45.35,126.0,45.16,126.24,45.14,126.57,45.25,126.79,45.14,126.96,45.13,127.09,44.95,126.98,44.82,127.05,44.57,127.18,44.64,127.56,44.58,127.54,44.52,127.47,44.52,127.49,44.41,127.62,44.28,127.59,44.23,127.68,44.17,127.71,44.2,127.73,44.1,127.78,44.07,127.91,44.06,128.09,44.13,128.06,44.17,128.1,44.23,128.06,44.25,128.1,44.29,128.05,44.35,128.17,44.35,128.21,44.43,128.37,44.51,128.48,44.38,128.45,44.34,128.47,44.16,128.64,43.95,128.64,43.89,128.76,43.86,128.73,43.74,128.88,43.54,129.01,43.52,129.23,43.59,129.21,43.78,129.25,43.82,129.35,43.8,129.47,43.87,129.74,43.88,129.87,44.01,129.95,44.03,130.02,43.96,130.03,43.85,130.08,43.84,130.37,44.04,130.34,43.96,130.42,43.75,130.41,43.65,130.63,43.62,130.62,43.59,130.82,43.5,130.86,43.44,131.03,43.51,131.14,43.43,131.3,43.5,131.2,43.53,131.24,43.67,131.22,43.84,131.27,44.03,131.31,44.05,131.11,44.71,130.97,44.85,131.16,44.95,131.21,44.91,131.36,44.99,131.5,44.98,131.7,45.13,131.65,45.16,131.68,45.22,131.79,45.21,131.89,45.34,132.0,45.25,132.95,45.02,133.14,45.13,133.1,45.25,133.14,45.43,133.2,45.52,133.47,45.63,133.48,45.69,133.45,45.71,133.51,45.79,133.47,45.83,133.68,45.94,133.75,46.08,133.71,46.16,133.91,46.25,133.92,46.33,133.87,46.34,133.95,46.4,133.85,46.48,133.92,46.6,134.01,46.64,134.06,46.98,134.14,47.09,134.22,47.11,134.23,47.18,134.16,47.25,134.18,47.33,134.31,47.43,134.57,47.48,134.78,47.72,134.68,47.82,134.68,47.88,134.55,47.98,134.68,48.26,135.01,48.37,135.1,48.44,134.93,48.45,134.76,48.37,134.5,48.42,134.2,48.38,133.74,48.25,133.69,48.19,133.57,48.18,133.55,48.12,133.13,48.13,132.82,47.94,132.66,47.94,132.69,47.89,132.56,47.72,132.37,47.77,132.24,47.71,132.0,47.71,131.98,47.67,131.69,47.71,131.59,47.66,131.54,47.74,131.46,47.75,131.03,47.69,130.97,47.73,130.89,47.93,130.67,48.11,130.85,48.3,130.75,48.4,130.77,48.51,130.62,48.5,130.61,48.59,130.54,48.61,130.68,48.88,130.5,48.87,130.41,48.91,130.24,48.87,129.94,49.04,129.85,49.18,129.75,49.21,129.73,49.29,129.56,49.3,129.52,49.42,129.39,49.43,129.36,49.36,129.22,49.4,129.08,49.36,129.01,49.46,128.76,49.48,128.81,49.56,128.74,49.6,128.19,49.54,127.82,49.59,127.68,49.7,127.67,49.76,127.53,49.83,127.5,50.06,127.59,50.14,127.6,50.24,127.33,50.34,127.36,50.44,127.29,50.47,127.37,50.58,127.29,50.66,127.3,50.76,126.92,51.06,126.9,51.2,126.98,51.32,126.89,51.32,126.91,51.25,126.82,51.28,126.84,51.35,126.93,51.36,126.91,51.41,126.79,51.43,126.84,51.54,126.68,51.6,126.74,51.64,126.73,51.71,126.46,51.95,126.45,52.03,126.51,52.04,126.56,52.14,126.31,52.21,126.43,52.3,126.33,52.31,126.35,52.39,126.27,52.48,126.21,52.47,126.21,52.53,126.15,52.57,126.03,52.58,125.97,52.63,126.06,52.67,126.04,52.74,126.12,52.77,126.05,52.8,125.97,52.76,125.83,52.9,125.68,52.86,125.67,52.91,125.74,52.94,125.74,52.99,125.61,53.08,125.53,53.05,125.5,53.1,125.14,53.2,124.89,53.16,124.91,53.12,124.87,53.1,124.68,53.21,124.44,53.22,124.24,53.38,124.13,53.35,123.87,53.49,123.7,53.5,123.62,53.55,123.53,53.51,123.56,53.53,123.52,53.56,123.5,53.5,123.27,53.56,122.89,53.46,122.44,53.44,122.35,53.51,122.11,53.43,121.7,53.39,121.5,53.34,121.68,53.24,121.67,53.17,121.75,53.15,121.82,53.06,121.61,52.89,121.59,52.82,121.18,52.6,121.64,52.44,121.71,52.32,121.84,52.28,121.95,52.3,122.17,52.51,122.45,52.39,122.48,52.3,122.79,52.25,122.74,52.15,122.63,52.14,122.63,52.07,122.68,51.97,122.73,51.98,122.71,51.89,122.87,51.56,122.85,51.48,123.0,51.31,123.29,51.25,123.44,51.27,123.66,51.32,123.71,51.4,123.93,51.3,124.24,51.34,124.41,51.27,124.49,51.38,124.63,51.33,124.86,51.38,124.94,51.45,124.93,51.5,125.05,51.53,125.13,51.66,125.35,51.62,125.76,51.23,125.85,51.21,125.86,51.15,125.99,51.12,125.98,51.08,126.06,51.04,126.07,50.97,126.0,50.87,125.96,50.9,125.85,50.77,125.76,50.75,125.83,50.7,125.79,50.68,125.83,50.56,125.54,50.42,125.55,50.36,125.46,50.3,125.45,50.22,125.34,50.16,125.38,50.14,125.26,50.1,125.33,50.07,125.19,49.96,125.25,49.87,125.18,49.83,125.22,49.8,125.22,49.67,125.13,49.66,125.23,49.6,125.21,49.54,125.27,49.45,125.22,49.19,125.12,49.13,124.91,49.18,124.81,49.12,124.81,49.02,124.65,48.83,124.6,48.63,124.52,48.56,124.56,48.47,124.51,48.45,124.52,48.38,124.58,48.3,124.53,48.15,124.42,48.09,124.48,48.17,124.42,48.18,124.42,48.25,124.32,48.35,124.31,48.5,124.26,48.54,123.58,48.05,123.3,47.95,123.16,47.78,122.59,47.55,122.51,47.4,122.42,47.35,122.62,47.12,122.85,47.07,122.77,46.97,122.79,46.94,122.9,46.96,122.91,46.81,123.03,46.72,123.16,46.74,123.22,46.85,123.37,46.84,123.4,46.94,123.3,47.0,123.42,46.93,123.53,46.94,123.51,46.83,123.56,46.83,123.61,46.89,123.6,46.69,123.28,46.66,123.23,46.59,123.05,46.62,123.05,46.58,123.0,46.57,123.01,46.43,123.18,46.25,123.5,46.26,123.57,46.22]]],["上海市",310000,121.473,31.232,[[120.9,31.02,120.99,31.01,120.99,30.84,121.04,30.81,121.1,30.86,121.12,30.78,121.22,30.79,121.27,30.68,121.68,30.82,121.9,30.81,121.94,30.78,121.99,30.86,121.98,31.02,121.72,31.3,121.34,31.51,121.24,31.49,121.11,31.37,121.14,31.28,121.09,31.29,121.06,31.25,121.08,31.16,120.88,31.13,120.9,31.02],[121.97,31.62,121.6,31.7,121.32,31.87,121.12,31.76,121.37,31.55,121.43,31.59,121.82,31.44,121.98,31.46,121.97,31.62]]],["江苏省",320000,118.767,32.042,[[117.31,34.56,117.27,34.56,117.3,34.54,117.25,34.45,117.17,34.43,117.07,34.71,116.97,34.77,116.92,34.89,116.79,34.98,116.78,34.92,116.62,34.94,116.45,34.9,116.37,34.75,116.37,34.64,116.43,34.65,116.59,34.49,116.77,34.45,116.83,34.39,116.97,34.39,116.97,34.28,117.05,34.22,117.03,34.17,117.13,34.1,117.36,34.09,117.44,34.03,117.51,34.06,117.57,33.99,117.63,34.03,117.72,33.88,117.75,33.89,117.75,33.71,118.07,33.77,118.16,33.74,118.11,33.48,118.05,33.49,117.94,33.22,118.04,33.13,118.18,33.22,118.22,33.19,118.24,33.0,118.3,32.97,118.23,32.91,118.25,32.85,118.3,32.85,118.3,32.78,118.36,32.77,118.38,32.72,118.76,32.74,118.74,32.85,118.81,32.85,118.85,32.96,119.02,32.96,119.11,32.82,119.18,32.83,119.23,32.61,119.08,32.45,119.04,32.52,118.89,32.55,118.91,32.59,118.57,32.59,118.59,32.48,118.69,32.47,118.7,32.33,118.64,32.21,118.51,32.19,118.5,32.12,118.39,32.08,118.36,31.93,118.5,31.84,118.48,31.78,118.56,31.73,118.64,31.76,118.7,31.71,118.64,31.65,118.74,31.63,118.77,31.68,118.8,31.62,118.86,31.62,118.89,31.52,118.85,31.39,118.75,31.37,118.72,31.32,118.79,31.23,119.11,31.24,119.16,31.29,119.34,31.26,119.35,31.3,119.39,31.17,119.6,31.11,119.68,31.17,119.92,31.17,120.0,31.03,120.11,30.96,120.37,30.95,120.36,30.89,120.44,30.92,120.5,30.76,120.59,30.85,120.71,30.88,120.7,30.97,120.9,31.02,120.88,31.13,121.08,31.16,121.06,31.25,121.09,31.29,121.14,31.28,121.11,31.37,121.37,31.55,121.12,31.76,121.2,31.83,121.32,31.87,121.6,31.7,121.97,31.62,121.86,31.96,121.76,32.06,121.46,32.18,121.49,32.26,121.45,32.28,121.43,32.43,120.96,32.61,120.96,32.68,120.92,32.7,120.98,32.86,120.93,33.01,120.87,33.05,120.83,33.27,120.74,33.34,120.37,34.09,120.31,34.31,119.64,34.57,119.47,34.67,119.53,34.73,119.38,34.75,119.5,34.75,119.44,34.79,119.24,34.8,119.21,34.98,119.24,35.05,119.31,35.03,119.29,35.12,118.86,35.03,118.86,34.94,118.72,34.75,118.78,34.72,118.69,34.68,118.55,34.71,118.46,34.66,118.38,34.42,118.18,34.38,118.13,34.48,118.19,34.54,118.08,34.57,118.11,34.61,118.08,34.66,117.95,34.68,117.79,34.65,117.8,34.52,117.68,34.55,117.59,34.46,117.47,34.48,117.37,34.58,117.31,34.56]]],["浙江省",330000,120.154,30.287,[[118.43,28.29,118.49,28.24,118.72,28.31,118.8,28.24,118.77,28.19,118.8,28.12,118.72,28.06,118.73,27.97,118.82,27.92,118.91,27.62,118.87,27.54,118.91,27.46,119.02,27.5,119.13,27.48,119.15,27.42,119.27,27.42,119.36,27.52,119.47,27.53,119.5,27.65,119.61,27.67,119.64,27.66,119.63,27.58,119.71,27.51,119.69,27.44,119.77,27.31,120.01,27.38,120.05,27.34,120.13,27.42,120.26,27.43,120.27,27.39,120.34,27.4,120.46,27.14,120.55,27.16,120.58,27.32,120.67,27.36,120.7,27.48,120.63,27.58,120.78,27.77,120.84,27.76,120.94,27.9,121.15,27.82,121.13,27.79,121.19,27.82,121.16,27.91,121.06,27.9,120.99,27.95,121.06,28.1,121.11,28.14,121.14,28.03,121.26,28.03,121.49,28.3,121.63,28.25,121.67,28.33,121.63,28.35,121.69,28.41,121.63,28.56,121.54,28.66,121.69,28.72,121.69,28.86,121.77,28.86,121.61,29.17,121.72,29.13,121.77,29.17,121.78,29.11,121.97,29.05,121.99,29.15,121.95,29.19,122.0,29.26,121.94,29.28,121.94,29.38,121.99,29.45,122.0,29.58,121.97,29.64,121.83,29.65,122.14,29.9,122.01,29.89,121.97,29.96,121.92,29.92,121.72,29.99,121.37,30.37,121.23,30.4,121.09,30.52,121.06,30.56,121.24,30.65,121.27,30.72,121.22,30.79,121.12,30.78,121.1,30.86,121.04,30.81,120.99,30.84,120.99,31.01,120.7,30.97,120.71,30.88,120.59,30.85,120.5,30.76,120.44,30.92,120.36,30.89,120.37,30.95,120.11,30.96,120.0,31.03,119.92,31.17,119.68,31.17,119.62,31.13,119.58,30.83,119.48,30.77,119.44,30.65,119.39,30.69,119.24,30.61,119.24,30.55,119.27,30.51,119.33,30.53,119.4,30.37,119.2,30.29,118.95,30.36,118.88,30.32,118.93,30.2,118.85,30.17,118.9,30.15,118.89,29.94,118.84,29.93,118.74,29.81,118.74,29.74,118.5,29.58,118.5,29.52,118.33,29.5,118.32,29.42,118.19,29.4,118.18,29.3,118.08,29.29,118.04,29.21,118.04,29.1,118.1,29.0,118.23,28.94,118.2,28.9,118.27,28.92,118.43,28.68,118.41,28.5,118.47,28.48,118.43,28.4,118.48,28.33,118.43,28.29]]],["安徽省",340000,117.283,31.861,[[116.6,34.01,116.64,33.98,116.63,33.89,116.57,33.91,116.44,33.85,116.44,33.8,116.16,33.71,116.06,33.8,115.96,34.01,115.66,34.06,115.55,33.87,115.63,33.87,115.61,33.78,115.56,33.77,115.64,33.59,115.42,33.56,115.35,33.5,115.31,33.38,115.36,33.3,115.29,33.13,115.04,33.09,114.97,33.15,114.9,33.13,114.93,33.02,114.88,32.99,115.2,32.86,115.2,32.59,115.3,32.55,115.41,32.58,115.52,32.44,115.63,32.41,115.7,32.5,115.79,32.47,115.91,32.57,115.85,32.5,115.88,32.49,115.94,32.17,115.91,31.81,115.89,31.78,115.68,31.78,115.5,31.67,115.37,31.5,115.37,31.35,115.44,31.34,115.59,31.14,115.7,31.2,115.78,31.11,115.87,31.15,115.94,31.05,116.06,31.01,116.07,30.96,115.87,30.86,115.85,30.76,115.78,30.75,115.76,30.69,115.91,30.52,115.9,30.31,116.07,30.2,116.07,29.97,116.14,29.82,116.28,29.79,116.55,29.91,116.59,30.05,116.67,30.08,116.9,29.95,116.67,29.71,116.7,29.69,116.65,29.64,116.72,29.56,116.76,29.6,116.85,29.58,117.11,29.71,117.14,29.78,117.07,29.83,117.22,29.93,117.25,29.83,117.34,29.85,117.36,29.81,117.42,29.85,117.45,29.69,117.53,29.65,117.54,29.59,117.65,29.61,117.73,29.55,118.0,29.58,118.14,29.49,118.14,29.42,118.32,29.42,118.33,29.5,118.5,29.52,118.57,29.64,118.65,29.64,118.84,29.93,118.89,29.94,118.9,30.15,118.85,30.17,118.93,30.2,118.88,30.32,118.95,30.36,119.2,30.29,119.4,30.37,119.33,30.53,119.27,30.51,119.24,30.55,119.24,30.61,119.39,30.69,119.44,30.65,119.48,30.77,119.58,30.83,119.56,30.92,119.63,31.02,119.62,31.13,119.39,31.17,119.35,31.3,119.34,31.26,119.16,31.29,119.11,31.24,118.79,31.23,118.72,31.32,118.75,31.37,118.85,31.39,118.89,31.52,118.86,31.62,118.8,31.62,118.77,31.68,118.74,31.63,118.64,31.65,118.7,31.71,118.64,31.76,118.52,31.74,118.48,31.78,118.5,31.84,118.36,31.93,118.39,32.08,118.5,32.12,118.51,32.19,118.64,32.21,118.7,32.33,118.69,32.47,118.59,32.48,118.57,32.59,118.91,32.59,118.89,32.55,119.04,32.52,119.08,32.45,119.23,32.61,119.18,32.83,119.11,32.82,119.02,32.96,118.85,32.96,118.81,32.85,118.74,32.85,118.76,32.74,118.38,32.72,118.36,32.77,118.3,32.78,118.3,32.85,118.25,32.85,118.23,32.91,118.3,32.97,118.24,33.0,118.22,33.19,118.18,33.22,118.04,33.13,117.94,33.22,118.05,33.49,118.11,33.48,118.16,33.74,118.07,33.77,117.75,33.71,117.75,33.89,117.72,33.88,117.63,34.03,117.57,33.99,117.51,34.06,117.44,34.03,117.36,34.09,117.19,34.07,117.03,34.17,117.05,34.22,116.97,34.28,116.97,34.39,116.83,34.39,116.77,34.45,116.59,34.49,116.43,34.65,116.29,34.61,116.25,34.55,116.2,34.58,116.16,34.46,116.21,34.38,116.36,34.32,116.37,34.27,116.58,34.27,116.53,34.12,116.6,34.01]]],["福建省",350000,119.306,26.075,[[119.0,24.97,119.02,25.06,118.95,25.03,118.89,25.09,118.97,25.12,118.99,25.17,118.92,25.26,119.0,25.27,118.99,25.2,119.07,25.21,119.03,25.14,119.13,25.11,119.12,25.01,119.17,25.15,119.11,25.19,119.13,25.22,119.27,25.16,119.31,25.19,119.29,25.24,119.38,25.25,119.14,25.39,119.22,25.47,119.26,25.49,119.26,25.43,119.35,25.41,119.36,25.52,119.45,25.49,119.44,25.41,119.49,25.44,119.49,25.37,119.55,25.37,119.58,25.45,119.6,25.33,119.65,25.34,119.67,25.44,119.62,25.43,119.68,25.47,119.77,25.4,119.76,25.43,119.87,25.46,119.81,25.51,119.88,25.55,119.79,25.61,119.79,25.67,119.68,25.59,119.72,25.51,119.68,25.48,119.63,25.48,119.59,25.59,119.48,25.63,119.47,25.66,119.6,25.69,119.63,25.87,119.7,25.9,119.72,26.01,119.67,26.03,119.6,26.17,119.68,26.26,119.8,26.27,119.81,26.31,119.95,26.35,119.89,26.36,119.84,26.43,119.79,26.58,119.58,26.62,119.66,26.73,119.87,26.64,119.94,26.78,120.06,26.77,119.95,26.62,119.85,26.6,119.83,26.52,120.14,26.64,120.11,26.69,120.16,26.72,120.11,26.75,120.14,26.8,120.05,26.86,120.13,26.92,120.23,26.91,120.28,27.09,120.39,27.08,120.46,27.14,120.4,27.2,120.43,27.26,120.34,27.4,120.27,27.39,120.26,27.43,120.13,27.42,120.05,27.34,120.01,27.38,119.77,27.31,119.69,27.44,119.71,27.51,119.63,27.58,119.64,27.66,119.61,27.67,119.5,27.65,119.47,27.53,119.36,27.52,119.27,27.42,119.15,27.42,119.13,27.48,119.02,27.5,118.91,27.46,118.87,27.54,118.91,27.62,118.82,27.92,118.73,27.97,118.72,28.06,118.8,28.12,118.77,28.19,118.8,28.24,118.72,28.31,118.49,28.24,118.42,28.29,118.31,28.22,118.38,28.19,118.36,28.09,118.15,28.06,118.1,27.97,118.0,27.99,117.86,27.95,117.74,27.8,117.61,27.86,117.52,27.98,117.34,27.86,117.28,27.87,117.3,27.76,117.2,27.68,117.11,27.69,117.09,27.63,117.04,27.67,117.0,27.63,117.02,27.56,117.1,27.53,117.1,27.33,117.17,27.29,117.04,27.15,117.05,27.1,116.94,27.02,116.68,26.98,116.55,26.84,116.54,26.56,116.64,26.48,116.6,26.37,116.52,26.41,116.41,26.3,116.39,26.17,116.48,26.17,116.49,26.11,116.38,26.03,116.37,25.96,116.13,25.86,116.18,25.78,116.07,25.7,116.01,25.32,115.86,25.21,115.93,25.05,115.87,25.02,115.93,24.96,115.87,24.96,116.07,24.85,116.19,24.88,116.24,24.79,116.4,24.88,116.42,24.84,116.38,24.8,116.49,24.72,116.53,24.6,116.6,24.65,116.82,24.65,116.76,24.55,116.86,24.46,116.93,24.22,117.0,24.18,116.93,24.06,116.98,24.0,116.98,23.86,117.06,23.69,117.19,23.63,117.19,23.56,117.3,23.55,117.46,23.58,117.5,23.7,117.6,23.7,117.67,23.88,117.79,23.91,118.02,24.2,118.16,24.27,118.05,24.42,118.12,24.57,118.24,24.51,118.51,24.61,118.56,24.51,118.61,24.52,118.68,24.58,118.65,24.65,118.79,24.78,118.65,24.84,118.99,24.88,118.92,24.93,119.01,24.94,119.0,24.97]]],["江西省",360000,115.892,28.676,[[118.19,29.4,118.14,29.42,118.14,29.49,118.0,29.58,117.73,29.55,117.65,29.61,117.54,29.59,117.53,29.65,117.45,29.69,117.42,29.85,117.36,29.81,117.34,29.85,117.25,29.83,117.22,29.93,117.07,29.83,117.14,29.78,117.11,29.71,116.85,29.58,116.76,29.6,116.72,29.56,116.65,29.69,116.9,29.95,116.67,30.08,116.59,30.05,116.55,29.91,116.28,29.79,116.17,29.83,115.91,29.72,115.67,29.85,115.51,29.84,115.47,29.74,115.29,29.62,115.11,29.68,115.15,29.51,115.0,29.57,114.94,29.49,114.86,29.48,114.89,29.44,114.95,29.47,114.9,29.4,114.76,29.36,114.67,29.4,114.52,29.33,114.34,29.33,114.31,29.37,114.26,29.34,114.25,29.23,114.06,29.2,113.95,29.09,113.97,28.94,114.01,28.96,114.08,28.83,114.15,28.83,114.13,28.61,114.09,28.56,114.22,28.48,114.17,28.43,114.25,28.4,114.25,28.32,114.11,28.18,113.99,28.16,114.03,28.03,113.75,27.93,113.76,27.8,113.58,27.55,113.63,27.5,113.59,27.47,113.62,27.35,113.87,27.38,113.87,27.29,113.77,27.1,113.93,26.95,113.84,26.81,113.86,26.66,114.11,26.57,114.09,26.41,114.03,26.38,114.03,26.27,113.95,26.19,113.96,26.15,114.18,26.21,114.24,26.15,114.04,26.08,114.01,26.02,114.03,25.89,113.91,25.7,113.98,25.6,113.94,25.44,114.0,25.44,113.98,25.42,114.05,25.36,114.04,25.25,114.19,25.32,114.38,25.32,114.54,25.42,114.74,25.27,114.69,25.17,114.74,25.12,114.56,25.08,114.4,24.95,114.34,24.75,114.17,24.69,114.19,24.66,114.39,24.56,114.43,24.49,114.66,24.58,114.7,24.53,114.73,24.61,114.85,24.6,114.87,24.56,114.91,24.66,115.06,24.7,115.1,24.67,115.27,24.75,115.36,24.74,115.41,24.79,115.56,24.68,115.57,24.62,115.67,24.6,115.69,24.55,115.84,24.56,115.76,24.75,115.82,24.91,115.86,24.86,115.91,24.88,115.87,24.96,115.93,24.96,115.87,25.02,115.93,25.05,115.86,25.21,116.01,25.32,116.07,25.7,116.18,25.78,116.13,25.86,116.37,25.96,116.38,26.03,116.49,26.11,116.48,26.17,116.39,26.17,116.41,26.3,116.52,26.41,116.6,26.37,116.64,26.48,116.54,26.56,116.55,26.84,116.68,26.98,116.94,27.02,117.05,27.1,117.04,27.15,117.17,27.29,117.1,27.33,117.1,27.53,117.02,27.56,117.0,27.63,117.04,27.67,117.09,27.63,117.11,27.69,117.2,27.68,117.3,27.76,117.28,27.87,117.34,27.86,117.52,27.98,117.61,27.86,117.74,27.8,117.86,27.95,118.0,27.99,118.1,27.97,118.15,28.06,118.36,28.09,118.38,28.19,118.31,28.22,118.48,28.33,118.43,28.4,118.47,28.48,118.41,28.5,118.43,28.68,118.36,28.81,118.3,28.83,118.27,28.92,118.2,28.9,118.23,28.94,118.1,29.0,118.04,29.1,118.08,29.29,118.18,29.3,118.19,29.4]]],["山东省",370000,117.001,36.676,[[116.37,34.64,116.37,34.75,116.45,34.9,116.62,34.94,116.78,34.92,116.79,34.98,116.92,34.89,116.97,34.77,117.07,34.71,117.17,34.43,117.25,34.45,117.3,34.54,117.27,34.56,117.37,34.58,117.54,34.47,117.59,34.46,117.68,34.55,117.8,34.52,117.79,34.65,117.95,34.68,118.08,34.66,118.11,34.61,118.08,34.57,118.19,34.54,118.13,34.48,118.18,34.38,118.38,34.42,118.46,34.66,118.55,34.71,118.69,34.68,118.78,34.72,118.72,34.75,118.86,34.94,118.86,35.03,119.11,35.06,119.25,35.12,119.37,35.08,119.43,35.12,119.4,35.14,119.45,35.29,119.54,35.3,119.59,35.37,119.66,35.59,119.93,35.64,119.93,35.76,120.01,35.71,120.06,35.87,120.21,35.95,120.17,35.89,120.2,35.89,120.31,35.97,120.26,36.03,120.2,36.0,120.24,36.06,120.12,36.1,120.18,36.2,120.31,36.19,120.32,36.23,120.36,36.2,120.29,36.05,120.71,36.13,120.66,36.33,120.74,36.33,120.69,36.39,120.76,36.46,120.83,36.47,120.87,36.37,120.91,36.45,120.97,36.47,120.98,36.55,120.85,36.62,121.03,36.57,121.3,36.7,121.4,36.7,121.39,36.74,121.57,36.83,121.49,36.79,121.53,36.74,121.58,36.74,121.56,36.76,121.65,36.72,121.63,36.8,122.01,36.96,122.04,36.87,122.14,36.94,122.12,36.89,122.18,36.89,122.17,36.84,122.34,36.83,122.45,36.88,122.43,36.91,122.53,36.9,122.58,37.04,122.47,37.04,122.48,37.13,122.62,37.19,122.57,37.3,122.61,37.36,122.71,37.39,122.64,37.43,122.34,37.41,122.25,37.47,122.17,37.44,122.15,37.56,121.92,37.47,121.64,37.49,121.57,37.44,121.48,37.48,121.39,37.63,121.22,37.58,121.15,37.63,121.14,37.72,121.04,37.72,120.94,37.82,120.73,37.83,120.37,37.7,120.23,37.69,120.27,37.64,120.22,37.62,120.25,37.56,119.84,37.38,119.89,37.26,119.74,37.13,119.33,37.12,119.3,37.2,119.21,37.22,119.2,37.28,119.14,37.23,119.05,37.25,118.94,37.53,119.02,37.64,119.26,37.66,119.29,37.87,119.16,37.82,118.91,38.14,118.63,38.14,118.55,38.06,118.5,38.11,118.02,38.2,117.9,38.3,117.7,38.08,117.56,38.05,117.44,37.85,116.8,37.85,116.43,37.47,116.34,37.58,116.28,37.47,116.22,37.48,116.23,37.43,116.29,37.4,116.24,37.36,115.98,37.34,115.97,37.24,115.91,37.21,115.68,36.81,115.48,36.76,115.36,36.63,115.27,36.5,115.37,36.31,115.42,36.32,115.46,36.28,115.48,36.13,115.45,36.01,115.36,35.97,115.34,35.8,115.5,35.9,116.1,36.11,116.05,35.97,115.91,35.96,115.86,35.86,115.73,35.83,115.69,35.75,115.49,35.71,115.34,35.55,115.36,35.49,115.04,35.38,114.93,35.2,114.86,35.18,114.88,35.1,114.82,35.05,114.92,34.97,115.13,35.0,115.22,34.96,115.26,34.85,115.43,34.81,115.46,34.64,115.55,34.57,115.69,34.56,115.7,34.59,115.83,34.56,115.99,34.62,116.25,34.55,116.37,34.64]]],["河南省",410000,113.665,34.758,[[112.72,32.36,112.99,32.38,113.03,32.43,113.16,32.38,113.21,32.43,113.43,32.27,113.65,32.41,113.74,32.41,113.78,32.18,113.73,32.08,113.79,32.04,113.76,31.99,113.82,31.96,113.85,31.84,113.96,31.85,113.99,31.75,114.19,31.85,114.29,31.75,114.59,31.76,114.56,31.56,114.64,31.58,114.83,31.46,115.0,31.47,115.02,31.53,115.1,31.51,115.16,31.6,115.24,31.56,115.21,31.44,115.3,31.38,115.37,31.41,115.37,31.5,115.5,31.67,115.68,31.78,115.89,31.78,115.94,32.17,115.88,32.49,115.85,32.5,115.91,32.57,115.79,32.47,115.7,32.5,115.63,32.41,115.52,32.44,115.41,32.58,115.3,32.55,115.2,32.59,115.2,32.86,114.88,32.99,114.93,33.02,114.9,33.13,115.17,33.09,115.3,33.15,115.36,33.3,115.31,33.38,115.35,33.5,115.42,33.56,115.64,33.59,115.56,33.77,115.61,33.78,115.63,33.87,115.55,33.87,115.61,34.03,115.74,34.08,115.85,34.0,115.96,34.01,116.07,33.78,116.16,33.71,116.26,33.73,116.57,33.91,116.64,33.9,116.64,33.98,116.53,34.12,116.58,34.27,116.37,34.27,116.16,34.46,116.2,34.58,116.13,34.56,116.1,34.61,115.83,34.56,115.52,34.58,115.46,34.64,115.43,34.81,115.26,34.85,115.22,34.96,115.13,35.0,114.92,34.97,114.82,35.05,114.88,35.1,114.86,35.18,114.93,35.2,115.04,35.38,115.36,35.49,115.34,35.55,115.49,35.71,115.69,35.75,115.73,35.83,115.86,35.86,115.91,35.96,116.05,35.97,116.1,36.11,115.49,35.88,115.36,35.78,115.35,35.94,115.45,36.01,115.47,36.17,115.31,36.09,115.24,36.19,115.13,36.21,115.0,36.07,114.91,36.05,114.91,36.14,114.59,36.12,114.35,36.26,114.17,36.25,114.08,36.27,114.06,36.33,113.73,36.36,113.7,36.18,113.65,36.17,113.71,36.13,113.66,36.13,113.69,36.03,113.65,35.99,113.66,35.84,113.58,35.82,113.63,35.63,113.55,35.66,113.5,35.53,113.31,35.48,113.3,35.43,113.19,35.45,113.13,35.33,113.0,35.36,112.99,35.3,112.77,35.21,112.63,35.26,112.64,35.23,112.29,35.22,112.3,35.25,112.06,35.28,112.06,35.06,111.81,35.06,111.66,34.98,111.68,34.95,111.57,34.84,111.15,34.81,110.98,34.71,110.92,34.73,110.82,34.62,110.75,34.65,110.71,34.61,110.38,34.6,110.4,34.56,110.36,34.52,110.5,34.34,110.43,34.29,110.44,34.24,110.64,34.16,110.59,34.02,110.62,34.04,110.67,33.94,110.59,33.89,110.78,33.8,110.82,33.69,111.0,33.58,111.03,33.33,110.98,33.26,111.05,33.17,111.18,33.12,111.15,33.04,111.26,33.01,111.26,32.88,111.38,32.83,111.41,32.76,111.48,32.76,111.46,32.73,111.58,32.59,111.64,32.63,111.89,32.5,111.95,32.52,112.01,32.45,112.06,32.47,112.16,32.38,112.15,32.41,112.33,32.32,112.55,32.4,112.72,32.36]]],["湖北省",420000,114.299,30.584,[[111.05,33.17,110.96,33.25,110.7,33.1,110.59,33.17,110.58,33.25,110.47,33.17,110.22,33.16,110.16,33.21,110.03,33.19,109.62,33.28,109.44,33.15,109.79,33.07,109.79,32.88,109.99,32.89,110.16,32.77,110.16,32.68,110.21,32.63,110.15,32.59,110.09,32.62,110.02,32.55,109.91,32.59,109.63,32.6,109.5,32.3,109.59,32.22,109.62,32.11,109.59,32.01,109.63,31.96,109.58,31.9,109.63,31.8,109.59,31.73,109.73,31.7,109.76,31.6,109.73,31.55,109.97,31.51,109.95,31.47,110.12,31.41,110.2,31.16,110.12,31.09,110.17,30.98,110.08,30.8,110.01,30.88,109.89,30.9,109.66,30.76,109.57,30.65,109.54,30.66,109.44,30.6,109.35,30.49,109.3,30.63,109.14,30.52,109.09,30.58,109.11,30.65,109.04,30.66,108.81,30.49,108.74,30.49,108.69,30.59,108.57,30.47,108.43,30.49,108.4,30.38,108.58,30.26,108.51,30.06,108.52,29.89,108.37,29.84,108.5,29.71,108.6,29.86,108.66,29.85,108.69,29.69,108.75,29.65,108.79,29.69,108.78,29.64,108.84,29.66,108.9,29.6,108.87,29.47,108.93,29.44,108.92,29.33,109.06,29.4,109.11,29.36,109.14,29.17,109.27,29.12,109.26,29.22,109.35,29.28,109.34,29.37,109.39,29.37,109.37,29.41,109.43,29.53,109.46,29.51,109.52,29.63,109.72,29.62,109.78,29.76,110.11,29.79,110.37,29.63,110.47,29.71,110.56,29.71,110.64,29.78,110.5,29.91,110.56,29.99,110.5,30.06,110.65,30.08,110.71,30.03,110.76,30.05,110.75,30.11,110.85,30.13,110.92,30.11,110.93,30.06,111.24,30.04,111.39,29.91,111.81,29.9,112.08,29.74,112.07,29.68,112.2,29.63,112.24,29.66,112.23,29.62,112.3,29.59,112.29,29.52,112.44,29.63,112.69,29.6,112.79,29.74,112.9,29.79,112.94,29.68,113.03,29.77,112.91,29.61,112.95,29.47,113.06,29.52,113.08,29.44,113.15,29.45,113.57,29.85,113.55,29.68,113.66,29.68,113.74,29.58,113.63,29.52,113.76,29.45,113.61,29.25,113.69,29.23,113.66,29.17,113.7,29.08,113.82,29.11,113.9,29.03,114.06,29.2,114.25,29.23,114.26,29.34,114.31,29.37,114.34,29.33,114.52,29.33,114.67,29.4,114.76,29.36,114.9,29.4,114.95,29.47,114.89,29.44,114.86,29.48,114.94,29.49,115.0,29.57,115.15,29.51,115.11,29.68,115.29,29.62,115.47,29.74,115.51,29.84,115.67,29.85,115.91,29.72,116.14,29.82,116.07,29.97,116.07,30.2,115.9,30.31,115.91,30.52,115.76,30.69,115.78,30.75,115.85,30.76,115.87,30.86,116.07,30.96,116.06,31.01,115.94,31.05,115.87,31.15,115.78,31.11,115.66,31.21,115.59,31.14,115.44,31.34,115.37,31.35,115.37,31.41,115.25,31.39,115.21,31.44,115.24,31.56,115.16,31.6,115.1,31.51,115.02,31.53,115.0,31.47,114.83,31.46,114.64,31.58,114.56,31.56,114.59,31.76,114.29,31.75,114.19,31.85,113.99,31.75,113.96,31.85,113.85,31.84,113.82,31.96,113.76,31.99,113.79,32.04,113.72,32.12,113.78,32.18,113.74,32.41,113.65,32.41,113.43,32.27,113.21,32.43,113.16,32.38,113.03,32.43,112.99,32.38,112.74,32.36,112.55,32.4,112.33,32.32,111.64,32.63,111.58,32.59,111.46,32.73,111.48,32.76,111.41,32.76,111.38,32.83,111.26,32.88,111.26,33.01,111.15,33.04,111.18,33.12,111.05,33.17]]],["湖南省",430000,112.982,28.194,[[112.02,24.74,112.17,24.86,112.18,24.93,112.12,24.96,112.19,25.18,112.3,25.16,112.37,25.19,112.41,25.14,112.44,25.19,112.56,25.12,112.66,25.13,112.78,24.9,112.87,24.9,112.99,24.93,112.97,25.14,113.03,25.2,112.99,25.25,112.87,25.25,112.85,25.34,112.92,25.3,113.25,25.51,113.58,25.31,113.75,25.36,113.81,25.33,113.89,25.44,113.94,25.44,113.98,25.6,113.91,25.7,114.03,25.89,114.01,26.02,114.04,26.08,114.24,26.15,114.18,26.21,113.96,26.15,113.95,26.19,114.03,26.27,114.03,26.38,114.09,26.41,114.11,26.57,113.86,26.66,113.84,26.81,113.93,26.95,113.77,27.1,113.87,27.29,113.87,27.38,113.62,27.35,113.59,27.47,113.63,27.5,113.58,27.55,113.76,27.8,113.75,27.93,114.03,28.03,113.99,28.16,114.11,28.18,114.25,28.32,114.25,28.4,114.17,28.43,114.22,28.48,114.09,28.56,114.13,28.61,114.15,28.83,114.08,28.83,114.01,28.96,113.97,28.94,113.94,29.05,113.88,29.04,113.82,29.11,113.7,29.08,113.66,29.17,113.69,29.23,113.61,29.25,113.76,29.45,113.63,29.52,113.74,29.58,113.66,29.68,113.55,29.68,113.57,29.85,113.15,29.45,113.08,29.44,113.06,29.52,112.95,29.47,112.91,29.61,113.03,29.77,112.94,29.68,112.92,29.77,112.86,29.78,112.69,29.6,112.44,29.63,112.29,29.52,112.3,29.59,112.23,29.62,112.24,29.66,112.2,29.63,112.07,29.68,112.08,29.74,111.95,29.8,111.97,29.83,111.76,29.92,111.39,29.91,111.24,30.04,110.93,30.06,110.92,30.11,110.85,30.13,110.75,30.11,110.76,30.05,110.71,30.03,110.65,30.08,110.5,30.06,110.56,29.99,110.5,29.91,110.64,29.78,110.56,29.71,110.47,29.71,110.37,29.63,110.11,29.79,109.87,29.77,109.76,29.73,109.72,29.62,109.52,29.63,109.46,29.51,109.43,29.53,109.37,29.41,109.39,29.37,109.34,29.37,109.35,29.28,109.26,29.22,109.24,29.09,109.32,29.04,109.24,28.88,109.24,28.78,109.3,28.75,109.27,28.67,109.19,28.64,109.2,28.6,109.31,28.62,109.32,28.58,109.27,28.54,109.27,28.34,109.39,28.27,109.3,28.04,109.38,28.03,109.3,27.96,109.37,27.72,109.47,27.68,109.46,27.57,109.3,27.48,109.3,27.42,109.14,27.45,109.1,27.34,108.91,27.2,108.93,27.16,108.88,27.11,108.79,27.08,108.94,27.02,109.03,27.1,109.13,27.12,109.1,27.07,109.17,27.07,109.24,27.15,109.47,27.13,109.45,27.07,109.52,27.06,109.56,26.95,109.44,26.89,109.51,26.88,109.53,26.74,109.6,26.76,109.57,26.73,109.45,26.76,109.35,26.69,109.28,26.7,109.35,26.66,109.41,26.53,109.27,26.33,109.35,26.26,109.47,26.31,109.44,26.24,109.51,26.13,109.45,26.1,109.45,26.06,109.51,26.0,109.64,26.05,109.73,25.99,109.69,25.88,109.81,25.88,109.78,26.0,109.81,26.04,109.86,26.03,109.97,26.2,110.1,26.17,110.07,26.05,110.1,26.02,110.18,26.06,110.26,25.96,110.33,25.98,110.37,26.09,110.5,26.17,110.61,26.33,110.74,26.31,110.76,26.25,110.84,26.26,110.94,26.29,110.97,26.39,111.01,26.34,111.28,26.27,111.27,26.06,111.19,25.95,111.25,25.86,111.38,25.91,111.49,25.86,111.43,25.85,111.44,25.77,111.31,25.72,111.33,25.52,111.28,25.42,111.1,25.29,111.11,25.22,111.0,25.16,110.97,24.98,111.01,24.92,111.1,24.95,111.1,25.04,111.27,25.15,111.44,25.09,111.42,25.05,111.47,25.02,111.43,24.98,111.48,24.8,111.45,24.67,111.57,24.64,111.71,24.79,112.02,24.74]]],["广东省",440000,113.281,23.125,[[113.56,22.21,113.67,22.44,113.57,22.41,113.74,22.53,113.68,22.73,113.73,22.74,113.89,22.44,113.98,22.51,114.38,22.6,114.51,22.44,114.63,22.51,114.56,22.58,114.6,22.64,114.52,22.66,114.71,22.79,114.75,22.76,114.75,22.58,114.87,22.59,114.89,22.54,115.08,22.79,115.19,22.77,115.19,22.82,115.34,22.78,115.38,22.68,115.58,22.65,115.61,22.75,115.54,22.76,115.65,22.87,115.76,22.83,115.83,22.73,116.06,22.84,116.1,22.82,116.3,22.95,116.51,22.93,116.58,23.01,116.57,23.13,116.74,23.22,116.81,23.2,116.78,23.31,116.89,23.5,117.19,23.56,117.19,23.63,117.06,23.69,116.96,23.92,116.98,24.0,116.93,24.13,117.0,24.18,116.93,24.22,116.86,24.46,116.76,24.55,116.82,24.65,116.6,24.65,116.53,24.6,116.49,24.72,116.38,24.8,116.42,24.84,116.4,24.88,116.24,24.79,116.19,24.88,116.07,24.85,115.89,24.94,115.91,24.88,115.86,24.86,115.82,24.91,115.76,24.75,115.84,24.56,115.69,24.55,115.67,24.6,115.57,24.62,115.56,24.68,115.41,24.79,115.36,24.74,115.27,24.75,115.1,24.67,115.06,24.7,114.91,24.66,114.87,24.56,114.85,24.6,114.73,24.61,114.7,24.53,114.66,24.58,114.43,24.49,114.39,24.56,114.3,24.58,114.17,24.69,114.34,24.75,114.4,24.95,114.56,25.08,114.74,25.12,114.69,25.17,114.74,25.27,114.54,25.42,114.38,25.32,114.19,25.32,114.04,25.25,114.05,25.36,113.98,25.42,114.0,25.44,113.89,25.44,113.81,25.33,113.75,25.36,113.58,25.31,113.58,25.34,113.45,25.36,113.31,25.44,113.31,25.49,113.23,25.51,112.92,25.3,112.85,25.34,112.87,25.25,112.99,25.25,113.03,25.2,112.97,25.14,112.99,24.93,112.87,24.9,112.78,24.9,112.66,25.13,112.56,25.12,112.44,25.19,112.41,25.14,112.37,25.19,112.3,25.16,112.19,25.18,112.12,24.96,112.18,24.93,112.17,24.86,111.94,24.69,111.94,24.6,112.01,24.53,111.99,24.47,112.06,24.34,111.99,24.26,111.88,24.23,111.94,23.99,111.85,23.95,111.81,23.81,111.65,23.83,111.62,23.73,111.67,23.72,111.62,23.64,111.49,23.63,111.48,23.53,111.4,23.47,111.35,23.28,111.38,23.08,111.43,23.04,111.36,22.97,111.36,22.89,111.22,22.75,111.06,22.73,111.09,22.7,111.06,22.65,110.75,22.56,110.74,22.46,110.69,22.48,110.79,22.28,110.73,22.3,110.65,22.22,110.68,22.17,110.63,22.15,110.56,22.2,110.51,22.14,110.41,22.21,110.38,22.16,110.35,22.2,110.39,21.89,110.0,21.88,109.95,21.84,109.92,21.67,109.84,21.64,109.78,21.67,109.74,21.62,109.79,21.46,109.9,21.43,109.87,21.37,109.76,21.35,109.76,21.23,109.67,21.14,109.66,20.93,109.74,20.62,109.79,20.62,109.84,20.49,109.89,20.48,109.86,20.38,109.92,20.32,109.91,20.24,110.08,20.26,110.17,20.22,110.35,20.26,110.54,20.42,110.47,20.68,110.39,20.68,110.39,20.82,110.18,20.89,110.21,21.05,110.24,21.02,110.42,21.19,110.63,21.22,110.77,21.36,110.93,21.38,111.03,21.44,111.28,21.49,111.25,21.45,111.29,21.42,111.44,21.51,111.65,21.51,111.74,21.61,111.79,21.61,111.81,21.56,111.97,21.6,112.03,21.63,111.95,21.67,111.96,21.71,112.14,21.79,112.19,21.79,112.24,21.7,112.35,21.71,112.45,21.8,112.65,21.76,112.79,21.92,112.93,21.84,113.05,21.96,113.03,22.05,113.09,22.13,113.15,21.98,113.27,21.87,113.33,21.96,113.57,22.08,113.56,22.21]]],["广西壮族自治区",450000,108.32,22.824,[[109.48,26.03,109.34,25.83,109.34,25.73,109.21,25.74,109.21,25.79,109.15,25.74,109.14,25.8,109.1,25.81,108.9,25.71,108.9,25.68,109.08,25.72,109.03,25.63,109.09,25.55,109.02,25.51,108.95,25.56,108.81,25.53,108.78,25.63,108.69,25.62,108.66,25.55,108.69,25.53,108.61,25.49,108.63,25.31,108.35,25.54,108.25,25.43,108.16,25.44,108.19,25.41,108.14,25.39,108.12,25.21,107.76,25.13,107.76,25.23,107.7,25.19,107.66,25.32,107.47,25.21,107.49,25.28,107.43,25.29,107.42,25.39,107.32,25.4,107.34,25.46,107.21,25.61,107.06,25.56,107.07,25.51,106.96,25.44,107.01,25.35,106.98,25.23,106.93,25.25,106.89,25.18,106.64,25.16,106.59,25.09,106.44,25.02,106.15,24.95,106.21,24.85,106.17,24.76,106.02,24.63,105.94,24.73,105.83,24.7,105.5,24.81,105.43,24.93,105.27,24.93,105.21,25.0,105.08,24.92,105.03,24.79,104.9,24.75,104.73,24.62,104.53,24.73,104.49,24.65,104.52,24.54,104.61,24.38,104.71,24.32,104.7,24.42,104.77,24.46,105.11,24.41,105.19,24.35,105.16,24.29,105.24,24.21,105.18,24.17,105.26,24.06,105.32,24.12,105.49,24.02,105.53,24.13,105.59,24.14,105.65,24.03,105.77,24.07,105.8,24.02,105.89,24.04,105.92,24.12,106.05,24.09,106.19,23.88,106.14,23.8,106.14,23.57,106.0,23.45,105.99,23.49,105.85,23.53,105.7,23.4,105.64,23.4,105.7,23.33,105.65,23.35,105.53,23.23,105.57,23.07,105.72,23.06,105.88,22.92,105.99,22.94,106.02,22.99,106.15,22.99,106.29,22.87,106.37,22.86,106.53,22.95,106.84,22.8,106.77,22.74,106.71,22.58,106.61,22.6,106.56,22.46,106.56,22.35,106.66,22.33,106.69,22.26,106.7,21.96,106.74,22.01,107.0,21.95,107.06,21.91,107.02,21.82,107.24,21.7,107.31,21.73,107.39,21.59,107.48,21.66,107.49,21.6,107.55,21.59,107.86,21.65,107.96,21.53,108.11,21.51,108.19,21.52,108.16,21.55,108.24,21.6,108.23,21.49,108.49,21.55,108.63,21.68,108.75,21.6,108.88,21.63,109.14,21.57,109.14,21.51,109.04,21.46,109.14,21.39,109.53,21.44,109.61,21.56,109.7,21.46,109.79,21.46,109.74,21.62,109.78,21.67,109.84,21.64,109.92,21.67,109.95,21.84,110.13,21.9,110.39,21.89,110.35,22.2,110.38,22.16,110.41,22.21,110.51,22.14,110.56,22.2,110.63,22.15,110.68,22.17,110.65,22.22,110.73,22.3,110.79,22.28,110.69,22.48,110.74,22.46,110.75,22.56,111.06,22.65,111.09,22.7,111.06,22.73,111.22,22.75,111.36,22.89,111.36,22.97,111.43,23.04,111.38,23.08,111.35,23.28,111.4,23.47,111.48,23.53,111.49,23.63,111.62,23.64,111.67,23.72,111.62,23.73,111.65,23.83,111.81,23.81,111.85,23.95,111.91,23.94,111.94,23.99,111.88,24.23,111.99,24.26,112.06,24.39,111.93,24.63,111.96,24.72,112.02,24.74,111.71,24.79,111.57,24.64,111.43,24.69,111.48,24.8,111.43,24.98,111.47,25.02,111.38,25.13,111.32,25.11,111.27,25.15,111.1,25.04,111.1,24.95,111.01,24.92,110.97,24.98,111.0,25.16,111.11,25.22,111.1,25.29,111.28,25.42,111.33,25.52,111.31,25.72,111.44,25.77,111.43,25.85,111.49,25.86,111.38,25.91,111.25,25.86,111.19,25.95,111.27,26.06,111.28,26.27,111.01,26.34,110.97,26.39,110.94,26.29,110.84,26.26,110.76,26.25,110.74,26.31,110.61,26.33,110.5,26.17,110.37,26.09,110.33,25.98,110.26,25.96,110.18,26.06,110.1,26.02,110.07,26.05,110.1,26.17,109.97,26.2,109.86,26.03,109.81,26.04,109.78,26.0,109.83,25.91,109.78,25.87,109.69,25.88,109.73,25.99,109.64,26.05,109.51,26.0,109.48,26.03]]],["海南省",460000,110.331,20.032,[[110.11,20.03,110.0,19.98,109.66,20.01,109.53,19.94,109.5,19.87,109.3,19.92,109.16,19.79,109.15,19.7,108.64,19.35,108.59,19.14,108.64,18.92,108.59,18.81,108.66,18.67,108.64,18.49,108.88,18.42,108.94,18.31,109.11,18.32,109.14,18.27,109.29,18.26,109.58,18.14,109.75,18.19,109.79,18.34,110.07,18.38,110.12,18.51,110.25,18.61,110.5,18.65,110.5,18.75,110.58,18.78,110.62,19.15,110.68,19.29,110.92,19.55,111.06,19.61,111.04,19.76,110.97,20.02,110.81,20.04,110.69,20.16,110.53,20.08,110.32,20.11,110.29,20.06,110.14,20.07,110.11,20.03],[113.9,7.61,114.06,7.54,114.37,7.64,114.42,7.77,114.54,7.86,114.54,7.95,114.41,7.95,113.9,7.61]]],["重庆市",500000,106.505,29.533,[[106.37,28.53,106.4,28.57,106.5,28.54,106.47,28.59,106.53,28.68,106.46,28.76,106.47,28.83,106.65,28.65,106.56,28.49,106.63,28.5,106.71,28.45,106.78,28.56,106.76,28.61,106.87,28.62,106.89,28.7,106.82,28.76,106.92,28.81,106.99,28.78,107.02,28.88,107.21,28.87,107.25,28.76,107.38,28.85,107.44,28.94,107.36,29.01,107.37,29.09,107.43,29.13,107.4,29.18,107.57,29.22,107.59,29.15,107.7,29.14,107.75,29.2,107.81,29.14,107.81,28.98,107.87,28.96,107.88,29.01,108.07,29.09,108.26,29.04,108.31,29.08,108.39,28.8,108.33,28.68,108.64,28.62,108.57,28.53,108.61,28.44,108.58,28.34,108.67,28.33,108.7,28.4,108.64,28.46,108.71,28.5,108.78,28.43,108.74,28.23,108.82,28.25,109.01,28.16,109.03,28.22,109.09,28.18,109.15,28.42,109.32,28.58,109.31,28.62,109.2,28.6,109.19,28.64,109.29,28.72,109.24,28.78,109.24,28.88,109.32,29.04,109.14,29.17,109.11,29.36,109.06,29.4,108.92,29.33,108.93,29.44,108.87,29.47,108.9,29.6,108.84,29.66,108.78,29.64,108.79,29.69,108.75,29.65,108.69,29.69,108.66,29.85,108.6,29.86,108.5,29.71,108.37,29.84,108.52,29.89,108.51,30.06,108.58,30.26,108.4,30.38,108.43,30.49,108.57,30.47,108.69,30.59,108.74,30.49,108.81,30.49,109.04,30.66,109.11,30.65,109.14,30.52,109.3,30.63,109.35,30.49,109.44,30.6,109.54,30.66,109.57,30.65,109.66,30.76,109.89,30.9,110.01,30.88,110.08,30.8,110.17,30.98,110.12,31.09,110.2,31.16,110.12,31.41,109.95,31.47,109.97,31.51,109.73,31.55,109.76,31.6,109.73,31.7,109.28,31.72,109.28,31.8,109.2,31.82,109.09,31.93,108.51,32.2,108.4,32.19,108.38,32.15,108.45,32.09,108.34,32.07,108.35,31.97,108.26,31.97,108.34,31.86,108.54,31.76,108.51,31.73,108.55,31.67,108.44,31.63,108.34,31.51,108.19,31.49,108.22,31.46,108.15,31.37,108.19,31.34,108.04,31.25,108.03,31.22,108.09,31.2,108.01,31.11,108.06,31.05,107.94,30.99,107.95,30.92,107.99,30.91,107.85,30.79,107.76,30.82,107.74,30.88,107.65,30.82,107.48,30.84,107.42,30.74,107.52,30.64,107.06,30.04,106.98,30.09,106.91,30.03,106.73,30.03,106.61,30.24,106.64,30.25,106.56,30.32,106.44,30.31,106.43,30.25,106.23,30.19,106.13,30.32,105.79,30.43,105.71,30.32,105.72,30.25,105.62,30.28,105.66,30.21,105.54,30.15,105.6,30.16,105.57,30.13,105.75,30.02,105.7,29.92,105.74,29.89,105.71,29.84,105.58,29.82,105.53,29.71,105.42,29.69,105.3,29.57,105.31,29.53,105.33,29.44,105.39,29.46,105.37,29.42,105.44,29.4,105.42,29.31,105.65,29.25,105.7,29.29,105.8,28.94,105.91,28.92,106.0,28.97,106.05,28.91,106.21,28.9,106.37,28.53]]],["四川省",510000,104.066,30.659,[[101.17,27.2,101.14,27.02,101.26,26.96,101.27,26.9,101.37,26.88,101.39,26.72,101.46,26.73,101.47,26.79,101.51,26.77,101.45,26.69,101.46,26.61,101.4,26.59,101.46,26.5,101.64,26.39,101.66,26.35,101.59,26.28,101.63,26.22,101.74,26.22,101.81,26.16,101.84,26.05,101.93,26.11,102.11,26.07,102.25,26.21,102.57,26.36,102.64,26.31,102.6,26.25,102.71,26.21,102.88,26.36,103.0,26.37,102.99,26.48,103.05,26.56,102.97,26.84,102.9,26.91,102.88,27.3,102.94,27.41,102.99,27.37,103.14,27.42,103.23,27.57,103.29,27.56,103.29,27.63,103.49,27.79,103.55,27.98,103.43,28.04,103.57,28.23,103.64,28.26,103.7,28.2,103.88,28.32,103.78,28.53,103.85,28.67,103.95,28.6,104.25,28.66,104.31,28.62,104.43,28.63,104.26,28.54,104.28,28.34,104.31,28.31,104.38,28.33,104.46,28.24,104.4,28.2,104.45,28.11,104.3,28.05,104.57,27.84,104.89,27.91,104.98,28.06,105.06,28.1,105.17,28.07,105.19,28.0,105.27,28.0,105.28,27.94,105.23,27.9,105.31,27.81,105.27,27.79,105.31,27.7,105.51,27.77,105.62,27.67,106.06,27.78,106.19,27.75,106.31,27.81,106.33,27.95,106.25,28.01,106.27,28.07,106.21,28.13,106.09,28.16,105.9,28.12,105.86,28.16,105.89,28.24,105.82,28.31,105.79,28.34,105.73,28.27,105.64,28.32,105.62,28.52,105.74,28.62,105.88,28.6,105.97,28.76,106.38,28.48,106.26,28.85,106.21,28.9,106.05,28.91,106.0,28.97,105.91,28.92,105.8,28.94,105.7,29.29,105.65,29.25,105.46,29.29,105.47,29.32,105.42,29.31,105.44,29.4,105.37,29.42,105.39,29.46,105.33,29.44,105.3,29.57,105.42,29.69,105.48,29.67,105.48,29.72,105.57,29.74,105.58,29.82,105.71,29.84,105.74,29.89,105.7,29.92,105.75,30.02,105.57,30.13,105.6,30.16,105.54,30.15,105.66,30.21,105.62,30.28,105.72,30.25,105.71,30.32,105.83,30.44,106.17,30.3,106.23,30.19,106.43,30.25,106.44,30.31,106.56,30.32,106.64,30.25,106.61,30.24,106.73,30.03,106.91,30.03,106.98,30.09,107.06,30.04,107.52,30.64,107.42,30.74,107.48,30.84,107.65,30.82,107.74,30.88,107.76,30.82,107.85,30.79,107.99,30.91,107.95,30.92,107.94,30.99,108.06,31.05,108.01,31.11,108.09,31.2,108.03,31.22,108.04,31.25,108.19,31.34,108.15,31.37,108.22,31.46,108.19,31.49,108.34,31.51,108.44,31.63,108.55,31.67,108.51,31.73,108.54,31.76,108.34,31.86,108.26,31.97,108.37,31.99,108.34,32.07,108.45,32.09,108.37,32.17,108.48,32.18,108.51,32.25,108.31,32.23,108.24,32.27,108.18,32.22,108.02,32.21,107.98,32.15,107.86,32.2,107.75,32.34,107.71,32.33,107.68,32.4,107.46,32.42,107.44,32.53,107.38,32.54,107.26,32.4,107.21,32.43,107.08,32.54,107.11,32.6,107.07,32.71,106.73,32.74,106.42,32.62,106.12,32.72,106.04,32.86,105.83,32.82,105.82,32.77,105.6,32.7,105.47,32.93,105.38,32.88,105.45,32.73,105.3,32.66,105.22,32.67,105.19,32.62,105.11,32.59,105.03,32.65,104.88,32.6,104.82,32.66,104.64,32.66,104.29,32.84,104.29,32.94,104.38,32.95,104.43,33.01,104.34,33.04,104.38,33.11,104.3,33.3,104.42,33.33,104.29,33.34,104.22,33.4,104.16,33.54,104.18,33.6,104.05,33.69,103.78,33.66,103.59,33.72,103.52,33.68,103.52,33.81,103.35,33.74,103.25,33.81,103.17,33.81,103.18,33.9,103.12,33.95,103.16,34.0,103.12,34.03,103.18,34.08,103.1,34.18,102.97,34.21,102.91,34.31,102.6,34.15,102.65,34.08,102.44,34.09,102.39,33.97,102.14,33.97,102.25,33.86,102.24,33.79,102.32,33.75,102.28,33.72,102.34,33.73,102.35,33.61,102.48,33.54,102.46,33.45,102.39,33.4,102.26,33.41,102.19,33.34,102.2,33.22,102.12,33.29,102.09,33.2,101.94,33.19,101.87,33.1,101.83,33.12,101.84,33.18,101.77,33.27,101.88,33.31,101.95,33.44,101.84,33.6,101.77,33.54,101.77,33.46,101.66,33.38,101.65,33.32,101.74,33.28,101.63,33.1,101.49,33.23,101.4,33.23,101.38,33.15,101.3,33.26,101.18,33.27,101.12,33.22,101.15,33.06,101.18,33.04,101.12,32.91,101.24,32.83,101.22,32.73,101.16,32.66,101.08,32.68,100.93,32.6,100.69,32.68,100.71,32.61,100.66,32.62,100.65,32.53,100.55,32.57,100.42,32.73,100.38,32.7,100.4,32.76,100.34,32.72,100.26,32.74,100.21,32.61,100.11,32.64,100.12,32.84,99.88,33.05,99.85,32.94,99.76,32.92,99.79,32.88,99.72,32.73,99.38,32.9,99.27,32.88,99.2,33.04,98.86,33.15,98.76,33.28,98.78,33.37,98.73,33.5,98.65,33.55,98.62,33.64,98.66,33.65,98.41,33.87,98.44,33.98,98.4,34.09,98.03,34.12,97.9,34.21,97.67,34.13,97.7,34.04,97.63,33.92,97.4,33.89,97.37,33.82,97.42,33.75,97.42,33.61,97.52,33.58,97.55,33.47,97.75,33.41,97.62,33.34,97.61,33.26,97.49,33.17,97.52,32.99,97.38,32.96,97.35,32.9,97.48,32.65,98.22,32.34,98.22,32.23,98.43,32.01,98.41,31.83,98.62,31.59,98.89,31.37,98.77,31.25,98.64,31.34,98.6,31.19,98.81,31.0,98.8,30.88,98.96,30.77,98.91,30.7,98.98,30.18,99.07,29.93,98.99,29.68,99.11,29.24,99.1,28.84,99.18,28.59,99.16,28.43,99.37,28.18,99.44,28.4,99.4,28.55,99.54,28.62,99.63,28.81,99.72,28.85,99.76,28.7,99.99,28.53,99.99,28.48,100.07,28.43,100.06,28.37,100.18,28.33,100.15,28.21,100.02,28.15,100.2,27.94,100.17,27.91,100.31,27.86,100.31,27.72,100.44,27.87,100.55,27.81,100.68,27.92,100.71,27.8,100.85,27.67,100.83,27.62,100.91,27.52,100.9,27.45,100.94,27.47,101.02,27.33,101.04,27.22,101.17,27.2]]],["贵州省",520000,106.713,26.578,[[109.27,28.49,109.15,28.42,109.09,28.18,109.03,28.22,109.01,28.16,108.82,28.25,108.77,28.21,108.73,28.28,108.78,28.43,108.71,28.5,108.64,28.46,108.7,28.4,108.67,28.33,108.58,28.34,108.61,28.44,108.57,28.53,108.64,28.62,108.33,28.68,108.39,28.8,108.31,29.08,108.26,29.04,108.07,29.09,107.88,29.01,107.87,28.96,107.81,28.98,107.81,29.14,107.75,29.2,107.7,29.14,107.59,29.15,107.57,29.22,107.49,29.17,107.44,29.2,107.4,29.18,107.41,29.09,107.37,29.09,107.36,29.01,107.44,28.94,107.38,28.85,107.25,28.76,107.21,28.87,107.02,28.88,106.99,28.78,106.92,28.81,106.82,28.76,106.89,28.7,106.87,28.62,106.76,28.61,106.78,28.56,106.71,28.45,106.63,28.5,106.56,28.49,106.65,28.65,106.47,28.83,106.46,28.76,106.53,28.68,106.47,28.59,106.5,28.54,106.4,28.57,106.38,28.48,105.97,28.76,105.88,28.6,105.74,28.62,105.62,28.52,105.64,28.32,105.73,28.27,105.79,28.34,105.82,28.31,105.89,28.24,105.86,28.16,105.9,28.12,106.15,28.16,106.27,28.07,106.25,28.01,106.33,27.95,106.34,27.86,106.24,27.77,106.06,27.78,105.62,27.67,105.51,27.77,105.35,27.75,105.18,27.37,105.07,27.42,104.87,27.29,104.82,27.35,104.77,27.32,104.54,27.33,104.5,27.41,104.36,27.47,104.25,27.29,104.17,27.26,104.02,27.43,103.93,27.44,103.87,27.28,103.8,27.27,103.7,27.13,103.63,27.12,103.66,27.07,103.6,27.06,103.62,27.01,103.7,27.05,103.78,26.95,103.78,26.87,103.71,26.79,103.77,26.72,103.76,26.59,103.87,26.51,104.07,26.51,104.12,26.64,104.35,26.62,104.42,26.71,104.46,26.6,104.58,26.57,104.68,26.38,104.54,26.25,104.53,26.11,104.46,26.09,104.41,25.91,104.44,25.87,104.37,25.73,104.33,25.76,104.31,25.65,104.33,25.6,104.43,25.58,104.43,25.47,104.56,25.52,104.54,25.4,104.65,25.36,104.64,25.3,104.83,25.24,104.82,25.17,104.75,25.21,104.69,25.08,104.62,25.06,104.68,25.05,104.71,25.0,104.54,24.81,104.53,24.73,104.73,24.62,104.9,24.75,105.03,24.79,105.08,24.92,105.21,25.0,105.27,24.93,105.43,24.93,105.5,24.81,105.83,24.7,105.94,24.73,106.02,24.63,106.17,24.76,106.21,24.85,106.15,24.95,106.44,25.02,106.59,25.09,106.64,25.16,106.89,25.18,106.93,25.25,106.98,25.23,107.01,25.35,106.96,25.44,107.07,25.51,107.06,25.56,107.21,25.61,107.34,25.46,107.32,25.4,107.42,25.39,107.43,25.29,107.49,25.28,107.47,25.21,107.66,25.32,107.7,25.19,107.76,25.23,107.76,25.13,107.84,25.12,108.12,25.21,108.14,25.39,108.19,25.41,108.16,25.44,108.25,25.43,108.31,25.53,108.35,25.54,108.42,25.44,108.47,25.46,108.63,25.31,108.61,25.49,108.69,25.53,108.66,25.55,108.69,25.62,108.78,25.63,108.81,25.53,108.95,25.56,109.02,25.51,109.09,25.55,109.03,25.63,109.08,25.72,108.9,25.68,108.9,25.71,109.1,25.81,109.14,25.8,109.15,25.74,109.21,25.79,109.21,25.74,109.34,25.73,109.34,25.83,109.48,26.03,109.45,26.1,109.51,26.13,109.44,26.24,109.47,26.31,109.35,26.26,109.27,26.33,109.41,26.53,109.35,26.66,109.28,26.7,109.49,26.76,109.44,26.89,109.56,26.95,109.52,27.06,109.45,27.07,109.47,27.13,109.42,27.15,109.24,27.15,109.17,27.07,109.1,27.07,109.13,27.12,109.03,27.1,108.94,27.02,108.79,27.08,108.88,27.11,108.93,27.16,108.91,27.2,109.1,27.34,109.14,27.45,109.3,27.42,109.3,27.48,109.46,27.57,109.47,27.68,109.33,27.78,109.3,27.96,109.38,28.03,109.3,28.04,109.39,28.27,109.28,28.31,109.27,28.49]]],["云南省",530000,102.712,25.041,[[105.31,27.7,105.27,27.79,105.31,27.81,105.23,27.9,105.28,27.94,105.27,28.0,105.19,28.0,105.17,28.07,105.06,28.1,104.98,28.06,104.89,27.91,104.57,27.84,104.51,27.88,104.3,28.05,104.45,28.11,104.4,28.2,104.45,28.27,104.38,28.33,104.31,28.31,104.25,28.4,104.26,28.54,104.43,28.63,104.31,28.62,104.25,28.66,103.95,28.6,103.85,28.67,103.78,28.53,103.88,28.32,103.7,28.2,103.64,28.26,103.57,28.23,103.43,28.04,103.55,27.98,103.49,27.79,103.29,27.63,103.29,27.56,103.23,27.57,103.14,27.42,102.99,27.37,102.94,27.41,102.88,27.3,102.9,26.91,102.97,26.84,103.05,26.56,102.99,26.48,102.98,26.34,102.88,26.36,102.71,26.21,102.6,26.25,102.64,26.31,102.57,26.36,102.25,26.21,102.11,26.07,101.93,26.11,101.84,26.05,101.81,26.16,101.59,26.28,101.66,26.35,101.64,26.39,101.46,26.5,101.4,26.59,101.46,26.61,101.45,26.69,101.51,26.77,101.47,26.79,101.46,26.73,101.39,26.72,101.37,26.88,101.27,26.9,101.26,26.96,101.14,27.02,101.17,27.2,101.04,27.22,101.02,27.33,100.94,27.47,100.9,27.45,100.91,27.52,100.83,27.62,100.85,27.67,100.71,27.8,100.68,27.92,100.55,27.81,100.44,27.87,100.31,27.72,100.31,27.86,100.17,27.91,100.2,27.94,100.02,28.15,100.15,28.21,100.18,28.33,100.06,28.37,100.07,28.43,99.99,28.48,99.99,28.53,99.76,28.7,99.72,28.85,99.63,28.81,99.54,28.62,99.4,28.55,99.44,28.4,99.37,28.18,99.31,28.23,99.16,28.43,99.18,28.59,99.1,28.84,99.11,29.22,98.98,29.2,99.01,29.04,98.93,28.98,98.92,28.89,98.97,28.83,98.85,28.8,98.79,29.0,98.62,28.96,98.68,28.74,98.59,28.67,98.63,28.49,98.67,28.48,98.74,28.35,98.71,28.23,98.63,28.17,98.56,28.18,98.39,28.11,98.3,28.38,98.21,28.36,98.27,28.24,98.17,28.21,98.14,28.14,98.14,27.95,98.21,27.89,98.17,27.85,98.32,27.52,98.43,27.55,98.44,27.67,98.55,27.65,98.58,27.57,98.71,27.55,98.69,27.43,98.74,27.33,98.7,27.21,98.71,27.08,98.77,27.05,98.73,26.85,98.78,26.62,98.67,26.24,98.74,26.19,98.72,26.13,98.66,26.09,98.66,26.14,98.58,26.12,98.61,25.97,98.71,25.86,98.64,25.8,98.53,25.84,98.4,25.59,98.31,25.54,98.17,25.62,98.14,25.38,97.94,25.21,97.84,25.27,97.72,25.08,97.73,24.91,97.8,24.85,97.55,24.74,97.57,24.6,97.53,24.44,97.67,24.45,97.72,24.36,97.67,24.3,97.77,24.26,97.73,24.23,97.75,24.16,97.53,23.93,97.65,23.84,98.09,24.09,98.55,24.13,98.59,24.08,98.88,24.15,98.9,24.1,98.67,23.96,98.7,23.83,98.67,23.8,98.78,23.78,98.88,23.62,98.8,23.54,98.83,23.47,98.87,23.48,98.91,23.43,98.92,23.36,98.87,23.33,98.94,23.31,98.89,23.21,99.06,23.16,99.05,23.11,99.11,23.09,99.26,23.08,99.35,23.13,99.53,23.07,99.56,22.93,99.53,22.9,99.45,22.93,99.46,22.84,99.32,22.74,99.38,22.49,99.25,22.39,99.28,22.35,99.16,22.16,99.22,22.11,99.49,22.13,99.87,22.03,99.87,22.07,99.97,22.05,100.0,21.97,99.94,21.82,99.99,21.7,100.05,21.67,100.13,21.7,100.17,21.66,100.11,21.59,100.13,21.5,100.21,21.51,100.24,21.47,100.44,21.53,100.48,21.46,100.58,21.45,100.73,21.52,100.87,21.67,101.12,21.77,101.15,21.56,101.21,21.56,101.23,21.5,101.14,21.41,101.24,21.3,101.22,21.23,101.29,21.18,101.53,21.25,101.6,21.23,101.61,21.17,101.67,21.19,101.76,21.15,101.83,21.25,101.73,21.34,101.75,21.58,101.83,21.62,101.75,21.73,101.77,21.83,101.7,21.94,101.61,21.97,101.6,22.16,101.55,22.24,101.63,22.28,101.67,22.48,101.77,22.51,101.9,22.38,101.91,22.44,102.05,22.46,102.15,22.4,102.27,22.42,102.26,22.46,102.4,22.63,102.38,22.68,102.51,22.77,102.57,22.7,102.61,22.73,102.82,22.62,102.93,22.48,103.03,22.44,103.18,22.56,103.2,22.65,103.28,22.68,103.32,22.81,103.44,22.75,103.44,22.7,103.53,22.59,103.64,22.79,103.96,22.5,104.01,22.52,104.05,22.73,104.12,22.81,104.26,22.84,104.27,22.74,104.38,22.69,104.6,22.85,104.74,22.83,104.85,22.93,104.8,23.11,104.88,23.16,104.95,23.15,105.09,23.26,105.24,23.26,105.33,23.39,105.54,23.18,105.53,23.23,105.59,23.31,105.7,23.33,105.64,23.4,105.7,23.4,105.85,23.53,105.99,23.49,106.0,23.45,106.14,23.57,106.14,23.8,106.19,23.88,106.0,24.12,105.92,24.12,105.89,24.04,105.8,24.02,105.77,24.07,105.65,24.03,105.59,24.14,105.53,24.13,105.49,24.02,105.32,24.12,105.26,24.06,105.18,24.17,105.24,24.21,105.16,24.29,105.19,24.35,105.11,24.41,104.77,24.46,104.7,24.42,104.71,24.32,104.58,24.42,104.49,24.65,104.54,24.81,104.71,25.0,104.68,25.05,104.62,25.06,104.69,25.08,104.75,25.21,104.82,25.17,104.83,25.24,104.64,25.3,104.65,25.36,104.54,25.4,104.56,25.52,104.43,25.47,104.43,25.58,104.33,25.6,104.31,25.65,104.33,25.76,104.37,25.73,104.44,25.87,104.41,25.91,104.46,26.09,104.53,26.11,104.59,26.32,104.66,26.34,104.67,26.43,104.56,26.59,104.46,26.6,104.42,26.71,104.35,26.62,104.12,26.64,104.07,26.51,103.82,26.53,103.75,26.62,103.77,26.72,103.71,26.79,103.78,26.87,103.78,26.95,103.7,27.05,103.62,27.01,103.6,27.06,103.66,27.07,103.63,27.12,103.7,27.13,103.8,27.27,103.87,27.28,103.93,27.44,104.02,27.43,104.17,27.26,104.25,27.29,104.36,27.47,104.61,27.31,104.82,27.35,104.87,27.29,105.07,27.42,105.18,27.37,105.31,27.7]]],["西藏自治区",540000,91.132,29.66,[[89.71,36.09,89.29,36.23,89.23,36.3,89.13,36.25,88.93,36.36,88.77,36.29,88.57,36.46,88.47,36.48,87.98,36.44,87.57,36.34,87.47,36.35,87.43,36.43,87.15,36.3,87.0,36.31,86.89,36.26,86.86,36.3,86.75,36.29,86.7,36.24,86.28,36.17,86.19,36.13,86.2,36.05,86.05,35.84,85.95,35.78,85.69,35.75,85.61,35.65,85.37,35.7,85.27,35.79,85.05,35.75,84.45,35.55,84.45,35.47,84.16,35.36,84.01,35.42,83.62,35.34,83.25,35.42,83.13,35.4,83.0,35.48,82.97,35.67,82.8,35.69,82.73,35.64,82.47,35.72,82.34,35.65,82.33,35.56,82.03,35.45,82.03,35.32,81.69,35.24,81.51,35.24,81.44,35.33,81.36,35.35,81.22,35.32,81.1,35.41,81.03,35.38,81.03,35.31,80.96,35.31,80.69,35.34,80.66,35.39,80.51,35.39,80.43,35.45,80.32,35.39,80.27,35.3,80.36,35.21,80.26,35.2,80.03,35.03,80.03,34.9,79.93,34.85,79.86,34.53,79.8,34.48,79.04,34.42,79.01,34.4,79.05,34.35,78.98,34.32,78.93,34.16,78.66,34.09,78.66,34.03,78.74,33.98,78.78,33.73,78.68,33.65,78.76,33.62,78.74,33.55,78.85,33.42,79.15,33.18,79.16,33.01,79.26,32.94,79.23,32.78,79.3,32.73,79.27,32.68,79.31,32.6,79.25,32.52,79.14,32.47,79.1,32.37,79.01,32.38,78.97,32.33,78.78,32.48,78.74,32.7,78.4,32.53,78.51,32.3,78.43,32.21,78.47,32.13,78.51,32.15,78.61,32.02,78.76,31.95,78.65,31.82,78.85,31.61,78.74,31.53,78.73,31.48,78.79,31.44,78.76,31.36,78.8,31.3,78.87,31.31,79.0,31.16,79.01,31.04,79.1,30.99,79.18,31.02,79.23,30.95,79.33,30.97,79.32,31.02,79.4,31.07,79.6,30.93,79.67,30.98,79.91,30.83,80.04,30.6,80.63,30.46,80.82,30.32,81.03,30.25,81.13,30.02,81.26,30.01,81.27,30.15,81.39,30.2,81.42,30.42,81.56,30.37,81.57,30.43,81.63,30.45,81.99,30.32,82.1,30.35,82.11,30.23,82.21,30.14,82.18,30.07,82.56,29.96,82.64,29.87,82.62,29.83,82.7,29.85,82.74,29.81,82.69,29.77,82.83,29.69,82.95,29.7,83.09,29.6,83.27,29.57,83.28,29.51,83.42,29.42,83.46,29.29,83.6,29.17,83.66,29.17,83.91,29.32,84.12,29.29,84.13,29.24,84.2,29.24,84.17,29.19,84.19,29.05,84.25,29.03,84.23,28.89,84.41,28.85,84.48,28.74,84.62,28.73,84.7,28.63,84.86,28.57,85.13,28.68,85.2,28.62,85.19,28.54,85.11,28.46,85.11,28.34,85.38,28.27,85.42,28.32,85.52,28.33,85.6,28.3,85.6,28.25,85.72,28.37,85.75,28.23,85.85,28.17,85.98,27.98,85.95,27.94,86.0,27.91,86.13,27.92,86.09,28.09,86.19,28.17,86.23,27.97,86.41,27.9,86.51,27.95,86.57,28.1,86.65,28.07,86.7,28.1,86.77,28.07,86.76,28.03,87.04,27.95,87.12,27.84,87.23,27.81,87.58,27.86,87.6,27.81,87.73,27.8,87.83,27.93,88.11,27.86,88.16,27.96,88.4,27.98,88.65,28.11,88.76,28.07,88.84,28.01,88.89,27.85,88.85,27.67,88.77,27.56,88.78,27.47,88.98,27.21,89.18,27.37,89.1,27.47,89.16,27.57,89.13,27.63,89.24,27.8,89.38,27.88,89.51,28.09,89.61,28.16,89.78,28.2,89.79,28.24,90.03,28.14,90.1,28.14,90.12,28.19,90.3,28.15,90.38,28.06,90.59,28.02,90.7,28.08,90.9,27.95,90.96,27.95,91.03,27.86,91.11,27.85,91.16,27.97,91.25,27.97,91.31,28.06,91.46,28.0,91.49,27.94,91.61,27.89,91.54,27.82,91.61,27.82,91.64,27.77,91.56,27.63,91.59,27.54,91.72,27.47,92.01,27.47,92.06,27.39,92.13,27.27,92.03,27.11,92.12,26.96,92.11,26.85,92.65,26.95,92.8,26.9,93.11,26.88,93.57,26.94,93.82,27.03,93.85,27.17,94.28,27.58,94.52,27.6,94.89,27.74,95.29,27.94,95.4,28.14,95.83,28.3,95.99,28.2,96.28,28.23,96.3,28.14,96.4,28.12,96.43,28.16,96.5,28.07,96.81,27.89,96.97,27.86,97.1,27.74,97.25,27.89,97.39,27.88,97.41,28.01,97.31,28.07,97.35,28.24,97.52,28.33,97.49,28.39,97.57,28.54,97.69,28.52,97.8,28.33,97.91,28.36,98.03,28.19,98.14,28.14,98.17,28.21,98.27,28.24,98.21,28.36,98.3,28.38,98.39,28.11,98.56,28.18,98.63,28.17,98.71,28.23,98.74,28.35,98.67,28.48,98.63,28.49,98.59,28.67,98.68,28.74,98.62,28.96,98.79,29.0,98.85,28.8,98.97,28.83,98.92,28.89,98.93,28.98,99.01,29.04,98.96,29.17,99.11,29.22,98.99,29.68,99.07,29.93,98.98,30.18,98.91,30.7,98.96,30.77,98.8,30.88,98.81,31.0,98.6,31.19,98.64,31.34,98.77,31.25,98.89,31.37,98.62,31.59,98.41,31.83,98.43,32.01,98.22,32.23,98.22,32.34,97.8,32.52,97.5,32.53,97.45,32.59,97.36,32.56,97.33,32.51,97.39,32.5,97.34,32.44,97.39,32.43,97.42,32.32,97.37,32.27,97.3,32.29,97.26,32.18,97.31,32.08,97.22,32.11,97.23,32.06,97.17,32.03,97.01,32.07,96.87,31.96,96.72,32.01,96.81,31.89,96.77,31.82,96.84,31.72,96.78,31.68,96.47,31.77,96.39,31.92,96.19,31.9,96.18,31.78,96.25,31.7,96.21,31.6,96.16,31.6,96.15,31.69,95.98,31.82,95.9,31.82,95.82,31.68,95.78,31.75,95.63,31.78,95.51,31.75,95.36,31.96,95.45,32.01,95.42,32.03,95.44,32.16,95.32,32.15,95.24,32.32,95.08,32.28,95.1,32.32,95.26,32.35,95.22,32.4,94.91,32.42,94.61,32.67,94.46,32.57,94.4,32.59,94.37,32.52,94.2,32.52,94.14,32.43,93.96,32.48,93.86,32.47,93.82,32.55,93.72,32.58,93.52,32.48,93.46,32.56,93.39,32.53,93.24,32.66,93.07,32.63,93.02,32.74,92.87,32.7,92.69,32.77,92.63,32.72,92.36,32.76,92.26,32.72,92.2,32.75,92.21,32.87,92.15,32.89,91.96,32.82,91.84,32.95,91.58,33.04,91.54,33.1,91.44,33.07,91.23,33.14,91.15,33.07,90.93,33.12,90.9,33.08,90.88,33.12,90.7,33.14,90.49,33.26,90.41,33.26,90.25,33.42,90.11,33.46,90.01,33.55,90.01,33.69,89.9,33.76,89.94,33.8,89.8,33.87,89.64,34.05,89.82,34.17,89.87,34.32,89.8,34.4,89.8,34.63,89.73,34.66,89.73,34.73,89.87,34.81,89.79,34.92,89.58,34.9,89.59,35.1,89.45,35.22,89.53,35.28,89.5,35.36,89.77,35.48,89.7,35.54,89.77,35.6,89.73,35.65,89.8,35.85,89.55,35.86,89.43,35.92,89.4,36.02,89.71,36.09]]],["陕西省",610000,108.948,34.263,[[110.38,34.6,110.3,34.61,110.23,34.69,110.23,34.88,110.37,35.13,110.37,35.25,110.61,35.63,110.45,36.16,110.5,36.58,110.39,36.68,110.45,36.74,110.41,36.78,110.42,36.86,110.38,36.88,110.42,36.96,110.38,37.02,110.43,37.01,110.69,37.29,110.7,37.35,110.63,37.37,110.64,37.44,110.74,37.45,110.8,37.56,110.78,37.68,110.71,37.71,110.74,37.77,110.52,37.96,110.51,38.19,110.57,38.22,110.58,38.3,110.75,38.37,110.78,38.44,110.87,38.45,110.91,38.52,110.88,38.63,111.02,38.89,110.98,38.97,111.14,39.06,111.25,39.3,111.06,39.4,111.06,39.45,111.15,39.53,111.14,39.59,110.87,39.49,110.7,39.27,110.6,39.28,110.52,39.38,110.43,39.38,110.39,39.31,110.15,39.45,110.14,39.39,110.22,39.28,109.96,39.21,109.9,39.27,109.87,39.24,109.96,39.19,109.89,39.14,109.92,39.11,109.85,39.12,109.76,39.06,109.67,38.98,109.62,38.85,109.55,38.81,109.51,38.83,109.34,38.7,109.37,38.63,109.28,38.62,109.05,38.43,108.94,38.21,109.07,38.09,109.07,38.02,108.93,37.92,108.88,38.01,108.8,38.05,108.83,37.99,108.78,37.68,108.25,37.67,108.13,37.62,108.03,37.65,107.98,37.79,107.68,37.89,107.62,37.78,107.5,37.77,107.48,37.71,107.39,37.69,107.42,37.67,107.31,37.61,107.37,37.59,107.28,37.48,107.26,37.34,107.31,37.24,107.27,37.23,107.34,37.17,107.27,37.1,107.31,36.91,107.48,36.91,107.54,36.83,107.67,36.83,107.91,36.75,107.94,36.66,108.01,36.68,108.06,36.59,108.16,36.56,108.22,36.63,108.21,36.58,108.34,36.56,108.46,36.42,108.51,36.47,108.65,36.38,108.65,36.25,108.71,36.14,108.69,36.02,108.65,35.95,108.5,35.87,108.54,35.61,108.63,35.54,108.61,35.33,108.49,35.28,108.35,35.3,108.24,35.26,108.17,35.3,107.95,35.25,107.75,35.31,107.74,35.27,107.65,35.24,107.86,35.0,107.64,34.94,107.56,34.97,107.52,34.91,107.29,34.93,107.25,34.88,107.12,34.95,107.08,35.02,106.9,35.09,106.54,35.08,106.48,34.98,106.58,34.77,106.46,34.7,106.47,34.63,106.31,34.58,106.33,34.52,106.51,34.51,106.72,34.37,106.65,34.24,106.53,34.29,106.5,34.24,106.56,34.23,106.59,34.15,106.5,34.11,106.47,33.97,106.41,33.91,106.43,33.87,106.48,33.88,106.48,33.71,106.53,33.7,106.58,33.58,106.54,33.51,106.46,33.53,106.45,33.61,106.19,33.55,106.09,33.62,105.97,33.61,105.84,33.49,105.83,33.38,105.71,33.38,105.8,33.26,105.97,33.2,105.97,33.15,105.9,33.15,105.93,33.11,105.92,32.99,105.86,32.94,105.64,32.88,105.53,32.92,105.5,32.87,105.6,32.7,105.82,32.77,105.83,32.82,106.04,32.86,106.12,32.72,106.42,32.62,106.73,32.74,107.07,32.71,107.11,32.6,107.08,32.54,107.26,32.4,107.38,32.54,107.44,32.53,107.46,32.42,107.68,32.4,107.71,32.33,107.75,32.34,107.86,32.2,107.98,32.15,108.02,32.21,108.18,32.22,108.24,32.27,108.31,32.23,108.47,32.27,108.68,32.1,109.09,31.93,109.2,31.82,109.28,31.8,109.28,31.72,109.59,31.73,109.63,31.8,109.58,31.9,109.63,31.96,109.59,32.01,109.62,32.11,109.59,32.22,109.5,32.3,109.63,32.6,109.91,32.59,110.02,32.55,110.09,32.62,110.15,32.59,110.21,32.63,110.11,32.83,109.91,32.9,109.79,32.88,109.79,33.07,109.44,33.15,109.51,33.24,109.61,33.24,109.62,33.28,110.34,33.16,110.47,33.17,110.54,33.26,110.7,33.1,110.82,33.16,110.83,33.2,110.92,33.2,111.03,33.33,111.0,33.58,110.82,33.69,110.78,33.8,110.59,33.89,110.67,33.94,110.62,34.04,110.59,34.02,110.64,34.16,110.44,34.24,110.43,34.29,110.5,34.34,110.36,34.52,110.4,34.56,110.38,34.6]]],["甘肃省",620000,103.824,36.058,[[106.51,35.74,106.43,35.69,106.5,35.36,106.36,35.24,106.17,35.44,106.11,35.36,106.07,35.46,105.89,35.41,105.9,35.45,106.05,35.5,105.9,35.55,105.85,35.49,105.69,35.7,105.76,35.72,105.48,35.73,105.43,35.82,105.38,35.79,105.4,35.86,105.32,35.94,105.34,36.03,105.52,36.15,105.36,36.5,105.25,36.55,105.2,36.7,105.32,36.74,105.33,36.8,105.24,36.89,105.18,36.89,105.17,36.99,104.95,37.04,104.86,37.21,104.78,37.25,104.64,37.2,104.6,37.24,104.62,37.3,104.71,37.33,104.66,37.37,104.68,37.41,104.44,37.45,104.18,37.41,103.68,37.78,103.41,37.86,103.37,38.09,103.53,38.16,103.42,38.4,103.86,38.64,104.04,38.9,104.2,38.99,104.17,39.16,104.05,39.3,104.09,39.42,103.85,39.46,103.34,39.33,103.01,39.1,102.62,39.17,102.45,39.26,101.9,39.11,101.83,39.09,102.08,38.89,101.78,38.66,101.67,38.69,101.6,38.66,101.56,38.71,101.33,38.78,101.34,38.85,101.24,38.86,101.2,38.94,101.23,39.02,100.97,38.95,100.96,39.01,100.84,39.03,100.84,39.41,100.5,39.4,100.5,39.48,100.33,39.51,100.25,39.69,99.9,39.79,99.82,39.86,99.44,39.89,99.84,40.01,99.93,40.06,100.01,40.2,100.17,40.28,100.17,40.54,100.24,40.62,100.24,40.72,100.11,40.88,99.67,40.93,99.57,40.85,99.17,40.86,99.17,40.75,99.1,40.68,98.98,40.78,98.79,40.71,98.8,40.61,98.69,40.69,98.67,40.77,98.57,40.75,98.63,40.68,98.34,40.57,98.33,40.92,97.97,41.1,97.63,41.44,97.61,41.48,97.85,41.66,97.17,42.8,96.39,42.73,96.1,42.6,95.98,42.44,96.07,42.41,96.04,42.33,96.18,42.22,96.08,42.15,96.14,42.02,96.05,41.94,95.57,41.8,95.34,41.64,95.3,41.57,95.14,41.77,94.86,41.67,94.75,41.54,94.53,41.51,94.01,41.11,93.81,40.88,93.82,40.79,93.76,40.66,92.93,40.57,92.91,40.31,92.8,40.15,92.64,39.51,92.34,39.24,92.37,39.06,92.41,39.04,92.55,39.11,93.12,39.18,93.2,39.05,93.18,38.92,93.73,38.92,93.88,38.87,93.88,38.83,93.76,38.81,93.89,38.72,94.37,38.76,94.56,38.35,94.97,38.43,95.12,38.42,95.26,38.3,95.46,38.29,95.7,38.4,96.07,38.17,96.26,38.15,96.38,38.28,96.67,38.23,96.63,38.36,96.71,38.46,96.67,38.48,96.78,38.5,96.79,38.61,96.96,38.56,97.06,38.59,96.94,38.91,97.01,39.14,96.96,39.2,97.35,39.17,98.09,38.79,98.24,38.88,98.28,39.03,98.38,39.03,98.46,38.95,98.58,38.93,98.74,39.09,98.82,39.09,98.95,38.99,99.11,38.95,99.07,38.9,99.36,38.72,99.66,38.45,100.13,38.23,100.18,38.22,100.16,38.33,100.02,38.43,100.03,38.51,100.24,38.44,100.26,38.37,100.3,38.39,100.32,38.33,100.43,38.28,100.72,38.25,100.86,38.15,100.91,38.18,100.9,38.01,101.1,37.95,101.2,37.85,101.36,37.79,101.46,37.87,101.6,37.83,101.66,37.73,101.82,37.65,102.0,37.72,102.13,37.55,102.1,37.48,102.43,37.31,102.64,37.1,102.49,37.08,102.51,37.02,102.45,36.97,102.72,36.77,102.6,36.71,102.76,36.57,102.85,36.33,103.07,36.22,102.88,36.08,102.97,36.04,102.94,35.83,102.79,35.86,102.69,35.77,102.81,35.56,102.75,35.55,102.78,35.53,102.74,35.49,102.5,35.59,102.45,35.44,102.29,35.42,102.32,35.34,102.28,35.3,102.37,35.26,102.4,35.18,102.31,35.13,102.3,35.07,102.09,34.99,102.07,34.89,101.92,34.87,101.93,34.59,102.16,34.51,102.26,34.36,102.19,34.35,102.15,34.27,102.07,34.29,101.96,34.11,101.85,34.15,101.72,34.08,101.54,34.21,100.95,34.38,100.82,34.32,100.76,34.18,100.99,33.89,101.15,33.84,101.19,33.79,101.17,33.66,101.24,33.69,101.39,33.64,101.5,33.7,101.58,33.67,101.62,33.5,101.75,33.51,101.84,33.6,101.88,33.58,101.95,33.44,101.88,33.31,101.77,33.27,101.87,33.1,101.94,33.19,102.09,33.2,102.12,33.29,102.2,33.22,102.19,33.34,102.26,33.41,102.39,33.4,102.46,33.45,102.48,33.54,102.35,33.61,102.34,33.73,102.28,33.72,102.32,33.75,102.24,33.79,102.25,33.86,102.14,33.97,102.39,33.97,102.44,34.09,102.65,34.08,102.6,34.15,102.91,34.31,102.97,34.21,103.1,34.18,103.18,34.08,103.12,34.03,103.16,34.0,103.12,33.95,103.18,33.9,103.17,33.81,103.25,33.81,103.35,33.74,103.52,33.81,103.52,33.68,103.59,33.72,103.78,33.66,104.05,33.69,104.18,33.6,104.16,33.54,104.22,33.4,104.29,33.34,104.42,33.33,104.3,33.3,104.38,33.11,104.34,33.04,104.43,33.01,104.38,32.95,104.29,32.94,104.29,32.84,104.64,32.66,104.85,32.65,104.88,32.6,105.03,32.65,105.11,32.59,105.22,32.67,105.3,32.66,105.45,32.73,105.38,32.88,105.41,32.92,105.64,32.88,105.92,32.99,105.93,33.11,105.9,33.15,105.97,33.15,105.97,33.2,105.8,33.26,105.71,33.38,105.83,33.38,105.84,33.49,105.97,33.61,106.09,33.62,106.19,33.55,106.45,33.61,106.46,33.53,106.54,33.51,106.58,33.58,106.53,33.7,106.48,33.71,106.48,33.88,106.43,33.87,106.41,33.91,106.47,33.97,106.5,34.11,106.59,34.15,106.56,34.23,106.5,34.24,106.53,34.29,106.65,34.24,106.72,34.37,106.51,34.51,106.33,34.52,106.31,34.58,106.47,34.63,106.46,34.7,106.58,34.77,106.48,34.98,106.54,35.08,106.9,35.09,107.08,35.02,107.12,34.95,107.25,34.88,107.29,34.93,107.52,34.91,107.56,34.97,107.64,34.94,107.84,34.98,107.65,35.24,107.74,35.27,107.75,35.31,107.95,35.25,108.17,35.3,108.24,35.26,108.35,35.3,108.58,35.29,108.63,35.54,108.54,35.61,108.5,35.87,108.65,35.95,108.71,36.14,108.62,36.43,108.51,36.47,108.46,36.42,108.34,36.56,108.21,36.58,108.22,36.63,108.16,36.56,108.06,36.59,108.01,36.68,107.94,36.66,107.91,36.75,107.67,36.83,107.54,36.83,107.48,36.91,107.31,36.91,107.27,37.1,107.18,37.14,107.0,37.11,106.91,37.15,106.89,37.1,106.78,37.16,106.75,37.1,106.62,37.14,106.67,37.02,106.64,36.96,106.6,36.94,106.54,36.98,106.66,36.82,106.64,36.72,106.59,36.75,106.51,36.72,106.44,36.56,106.37,36.55,106.52,36.47,106.47,36.31,106.5,36.27,106.56,36.29,106.83,36.23,106.96,36.09,106.9,35.94,106.94,35.93,106.85,35.89,106.93,35.81,106.9,35.76,106.75,35.73,106.75,35.69,106.51,35.74]]],["青海省",630000,101.779,36.623,[[102.83,36.37,102.76,36.57,102.6,36.71,102.72,36.77,102.45,36.97,102.51,37.02,102.49,37.08,102.64,37.1,102.6,37.17,102.1,37.48,102.13,37.55,102.0,37.72,101.82,37.65,101.66,37.73,101.6,37.83,101.46,37.87,101.36,37.79,101.2,37.85,101.1,37.95,100.9,38.01,100.91,38.18,100.86,38.15,100.72,38.25,100.43,38.28,100.32,38.33,100.3,38.39,100.26,38.37,100.24,38.44,100.03,38.51,100.02,38.43,100.16,38.33,100.18,38.22,100.13,38.23,99.66,38.45,99.36,38.72,99.07,38.9,99.11,38.95,98.95,38.99,98.82,39.09,98.74,39.09,98.58,38.93,98.46,38.95,98.38,39.03,98.28,39.03,98.24,38.88,98.09,38.79,97.35,39.17,96.96,39.2,97.01,39.14,96.94,38.91,97.06,38.59,96.96,38.56,96.79,38.61,96.78,38.5,96.67,38.48,96.71,38.46,96.63,38.36,96.67,38.23,96.38,38.28,96.26,38.15,96.07,38.17,95.7,38.4,95.46,38.29,95.26,38.3,95.12,38.42,94.97,38.43,94.56,38.35,94.37,38.76,93.89,38.72,93.76,38.81,93.88,38.83,93.88,38.87,93.73,38.92,93.18,38.92,93.2,39.05,93.12,39.18,92.49,39.1,92.38,39.0,91.45,38.81,91.3,38.75,90.62,38.66,90.65,38.64,90.61,38.59,90.46,38.56,90.43,38.49,90.13,38.49,90.11,38.42,90.18,38.4,90.14,38.34,90.28,38.24,90.35,38.23,90.36,38.3,90.53,38.32,90.52,37.73,90.78,37.65,90.96,37.48,91.07,37.48,91.19,37.27,91.19,37.21,91.28,37.16,91.3,37.01,91.18,37.03,91.04,36.93,90.85,36.92,90.73,36.83,90.75,36.72,90.71,36.66,90.74,36.59,91.04,36.53,91.03,36.32,91.07,36.3,91.05,36.24,91.12,36.12,90.98,36.11,90.92,36.03,90.85,36.02,90.66,36.13,90.24,36.16,90.0,36.28,90.02,36.21,89.94,36.14,89.94,36.07,89.69,36.09,89.61,36.04,89.4,36.02,89.43,35.92,89.55,35.86,89.8,35.85,89.73,35.65,89.77,35.6,89.7,35.54,89.77,35.48,89.5,35.36,89.53,35.28,89.45,35.22,89.59,35.1,89.58,34.9,89.79,34.92,89.87,34.81,89.73,34.73,89.73,34.66,89.8,34.63,89.8,34.4,89.87,34.32,89.82,34.17,89.64,34.05,89.8,33.87,89.94,33.8,89.9,33.76,90.01,33.69,90.01,33.55,90.11,33.46,90.25,33.42,90.36,33.28,90.49,33.26,90.7,33.14,90.88,33.12,90.9,33.08,90.93,33.12,91.15,33.07,91.23,33.14,91.44,33.07,91.54,33.1,91.58,33.04,91.84,32.95,91.96,32.82,92.15,32.89,92.21,32.87,92.2,32.75,92.26,32.72,92.36,32.76,92.63,32.72,92.69,32.77,92.87,32.7,93.02,32.74,93.07,32.63,93.24,32.66,93.39,32.53,93.46,32.56,93.52,32.48,93.72,32.58,93.82,32.55,93.86,32.47,93.96,32.48,94.14,32.43,94.2,32.52,94.37,32.52,94.4,32.59,94.46,32.57,94.61,32.67,94.91,32.42,95.22,32.4,95.26,32.35,95.1,32.32,95.08,32.28,95.24,32.32,95.32,32.15,95.44,32.16,95.42,32.03,95.45,32.01,95.36,31.96,95.51,31.75,95.63,31.78,95.78,31.75,95.82,31.68,95.9,31.82,95.98,31.82,96.15,31.69,96.16,31.6,96.21,31.6,96.25,31.7,96.18,31.78,96.19,31.9,96.39,31.92,96.47,31.77,96.78,31.68,96.84,31.72,96.77,31.82,96.81,31.89,96.72,32.01,96.87,31.96,97.01,32.07,97.17,32.03,97.23,32.06,97.22,32.11,97.31,32.08,97.26,32.18,97.3,32.29,97.37,32.27,97.42,32.32,97.39,32.43,97.34,32.44,97.39,32.5,97.33,32.54,97.45,32.59,97.5,32.53,97.73,32.53,97.42,32.7,97.35,32.9,97.38,32.96,97.52,32.99,97.49,33.17,97.61,33.26,97.62,33.34,97.75,33.41,97.55,33.47,97.52,33.58,97.42,33.61,97.42,33.75,97.37,33.84,97.4,33.89,97.63,33.92,97.7,34.04,97.67,34.13,97.81,34.21,98.21,34.08,98.4,34.09,98.44,33.98,98.41,33.87,98.66,33.65,98.62,33.64,98.65,33.55,98.73,33.5,98.78,33.37,98.76,33.28,98.86,33.15,99.2,33.04,99.27,32.88,99.38,32.9,99.72,32.73,99.79,32.88,99.76,32.92,99.85,32.94,99.88,33.05,100.12,32.84,100.14,32.72,100.09,32.67,100.21,32.61,100.26,32.74,100.34,32.72,100.4,32.76,100.38,32.7,100.42,32.73,100.55,32.57,100.65,32.53,100.66,32.62,100.71,32.61,100.69,32.68,100.93,32.6,101.08,32.68,101.16,32.66,101.22,32.73,101.24,32.83,101.12,32.91,101.18,33.04,101.15,33.06,101.12,33.22,101.18,33.27,101.3,33.26,101.38,33.15,101.4,33.23,101.49,33.23,101.63,33.1,101.74,33.28,101.65,33.32,101.66,33.38,101.77,33.46,101.78,33.53,101.62,33.5,101.58,33.67,101.5,33.7,101.39,33.64,101.24,33.69,101.17,33.66,101.19,33.79,101.15,33.84,100.99,33.89,100.76,34.18,100.82,34.32,100.95,34.38,101.05,34.32,101.19,34.34,101.33,34.24,101.62,34.18,101.74,34.08,101.85,34.15,101.96,34.11,102.07,34.29,102.15,34.27,102.19,34.35,102.26,34.36,102.16,34.51,101.93,34.59,101.92,34.87,102.07,34.89,102.09,34.99,102.3,35.07,102.31,35.13,102.4,35.18,102.37,35.26,102.28,35.3,102.32,35.34,102.29,35.42,102.45,35.44,102.5,35.59,102.74,35.49,102.78,35.53,102.75,35.55,102.81,35.56,102.69,35.77,102.79,35.86,102.94,35.83,102.97,36.04,102.88,36.08,103.07,36.22,102.83,36.37]]],["宁夏回族自治区",640000,106.278,38.466,[[107.27,37.1,107.33,37.14,107.26,37.34,107.28,37.48,107.37,37.59,107.31,37.61,107.42,37.67,107.39,37.69,107.48,37.71,107.5,37.77,107.62,37.78,107.66,37.84,107.41,37.95,107.44,38.0,107.19,38.15,106.94,38.13,106.48,38.32,106.65,38.47,106.71,38.72,106.95,38.94,106.97,39.05,106.86,39.11,106.75,39.38,106.6,39.38,106.51,39.27,106.28,39.26,106.29,39.15,106.15,39.15,106.06,38.97,105.97,38.91,105.99,38.86,105.91,38.79,105.85,38.64,105.82,38.37,105.87,38.3,105.77,38.12,105.84,38.0,105.76,37.8,105.62,37.78,105.6,37.7,105.32,37.7,105.03,37.58,104.43,37.52,104.41,37.46,104.29,37.43,104.68,37.41,104.66,37.37,104.71,37.33,104.62,37.3,104.6,37.24,104.64,37.2,104.78,37.25,104.86,37.21,104.95,37.04,105.17,36.99,105.18,36.89,105.24,36.89,105.33,36.8,105.32,36.74,105.2,36.7,105.25,36.55,105.36,36.5,105.52,36.15,105.34,36.03,105.32,35.94,105.4,35.86,105.38,35.79,105.43,35.82,105.48,35.73,105.76,35.72,105.69,35.7,105.85,35.49,105.9,35.55,106.08,35.51,106.11,35.36,106.17,35.44,106.24,35.41,106.36,35.24,106.5,35.36,106.43,35.69,106.62,35.74,106.75,35.69,106.93,35.81,106.85,35.89,106.94,35.93,106.9,35.94,106.95,35.99,106.93,36.14,106.83,36.23,106.77,36.21,106.69,36.27,106.5,36.27,106.47,36.31,106.52,36.47,106.36,36.58,106.44,36.56,106.51,36.72,106.59,36.75,106.64,36.72,106.66,36.82,106.54,36.98,106.6,36.94,106.64,36.96,106.67,37.02,106.61,37.13,106.75,37.1,106.78,37.16,106.89,37.1,106.91,37.15,107.0,37.11,107.18,37.14,107.27,37.1]]],["新疆维吾尔自治区",650000,87.618,43.793,[[96.39,42.73,96.36,42.9,95.88,43.28,95.86,43.42,95.53,44.01,95.33,44.03,95.41,44.3,95.0,44.25,94.72,44.34,94.61,44.45,94.36,44.52,94.22,44.67,93.51,44.97,92.88,45.05,92.24,45.02,92.06,45.09,91.56,45.08,91.45,45.16,91.38,45.11,91.13,45.22,90.88,45.19,90.9,45.25,90.8,45.29,90.77,45.43,90.67,45.49,90.68,45.58,90.71,45.73,91.03,46.02,91.02,46.12,90.9,46.31,90.98,46.37,91.08,46.56,91.02,46.58,91.05,46.72,90.94,46.83,90.96,46.88,90.9,46.96,90.77,46.99,90.56,47.21,90.49,47.32,90.53,47.38,90.47,47.4,90.47,47.5,90.35,47.64,90.38,47.64,90.14,47.72,90.08,47.78,90.07,47.88,89.76,47.84,89.57,48.04,89.08,47.99,88.94,48.12,88.82,48.11,88.64,48.18,88.58,48.28,88.61,48.34,88.52,48.4,88.44,48.39,88.32,48.48,87.97,48.58,88.09,48.72,87.83,48.8,87.74,48.88,87.91,48.98,87.84,49.05,87.87,49.11,87.82,49.17,87.52,49.15,87.44,49.08,87.11,49.16,86.89,49.13,86.73,48.99,86.76,48.89,86.82,48.85,86.75,48.78,86.78,48.73,86.58,48.54,86.31,48.49,86.23,48.43,85.79,48.42,85.59,48.19,85.53,48.05,85.61,47.5,85.69,47.43,85.7,47.29,85.55,47.06,85.28,47.07,84.99,46.92,84.96,46.86,84.75,47.01,83.93,46.97,83.58,47.06,83.37,47.18,83.26,47.17,83.15,47.24,83.03,47.22,82.88,46.8,82.83,46.77,82.46,45.98,82.34,45.94,82.34,45.77,82.27,45.62,82.28,45.54,82.55,45.43,82.6,45.35,82.56,45.2,82.49,45.18,82.29,45.25,81.92,45.23,81.79,45.38,80.9,45.13,80.73,45.16,80.6,45.11,80.49,45.13,80.36,45.04,80.11,45.05,79.89,44.91,79.97,44.88,80.0,44.79,80.17,44.84,80.2,44.76,80.4,44.63,80.35,44.48,80.41,44.26,80.39,44.13,80.45,44.08,80.52,43.82,80.76,43.49,80.69,43.33,80.78,43.31,80.8,43.18,80.79,43.14,80.59,43.13,80.38,43.03,80.6,42.89,80.26,42.83,80.16,42.63,80.27,42.5,80.21,42.43,80.29,42.26,80.17,42.2,80.14,42.15,80.19,42.08,80.14,42.03,79.92,42.04,79.85,42.02,79.78,41.89,79.33,41.81,79.22,41.73,78.7,41.54,78.65,41.47,78.16,41.38,78.13,41.23,77.84,41.15,77.83,41.06,77.78,41.02,77.17,41.01,77.0,41.07,76.89,41.03,76.76,40.95,76.73,40.82,76.65,40.76,76.66,40.62,76.56,40.54,76.54,40.46,76.33,40.34,76.28,40.44,76.18,40.38,75.99,40.38,75.92,40.29,75.83,40.33,75.71,40.28,75.67,40.36,75.73,40.47,75.65,40.52,75.6,40.66,75.24,40.45,75.0,40.46,74.84,40.52,74.8,40.44,74.91,40.34,74.7,40.35,74.67,40.28,74.58,40.26,74.36,40.09,74.26,40.13,74.02,40.09,73.85,39.83,73.84,39.76,73.92,39.72,73.95,39.6,73.87,39.48,73.61,39.47,73.59,39.41,73.5,39.38,73.55,39.35,73.54,39.27,73.64,39.22,73.74,39.03,73.84,39.01,73.83,38.92,73.74,38.93,73.7,38.86,73.77,38.78,73.8,38.61,74.01,38.52,74.09,38.54,74.07,38.59,74.15,38.68,74.42,38.65,74.64,38.6,74.86,38.48,74.87,38.4,74.79,38.32,74.8,38.17,74.88,38.02,74.93,38.02,74.92,37.85,75.01,37.77,74.89,37.67,74.94,37.56,75.13,37.46,75.14,37.36,74.93,37.28,74.91,37.23,74.82,37.22,74.73,37.28,74.67,37.24,74.51,37.24,74.47,37.15,74.5,37.07,74.57,37.03,74.71,37.08,74.74,37.03,74.85,37.06,74.89,36.94,75.03,37.02,75.41,36.95,75.46,36.72,75.63,36.77,75.87,36.67,76.04,36.41,75.99,36.35,76.06,36.23,76.01,36.23,76.02,36.17,75.94,36.13,75.95,36.07,76.1,36.02,76.17,35.91,76.16,35.82,76.37,35.82,76.37,35.86,76.56,35.92,76.6,35.9,76.59,35.77,76.69,35.75,76.77,35.65,76.85,35.67,77.2,35.52,77.31,35.54,77.4,35.47,77.69,35.45,77.82,35.52,77.91,35.47,78.14,35.49,78.01,35.37,78.02,35.23,78.24,34.88,78.21,34.72,78.27,34.71,78.28,34.62,78.43,34.59,78.44,34.54,78.54,34.57,78.58,34.51,78.71,34.52,78.9,34.35,78.96,34.39,79.04,34.33,79.01,34.4,79.16,34.44,79.24,34.42,79.8,34.48,79.86,34.53,79.93,34.85,80.03,34.9,80.03,35.03,80.26,35.2,80.36,35.21,80.27,35.3,80.32,35.39,80.43,35.45,80.51,35.39,80.66,35.39,80.69,35.34,80.96,35.31,81.03,35.31,81.03,35.38,81.1,35.41,81.22,35.32,81.36,35.35,81.44,35.33,81.51,35.24,81.69,35.24,82.03,35.32,82.03,35.45,82.33,35.56,82.34,35.65,82.47,35.72,82.73,35.64,82.8,35.69,82.97,35.67,83.0,35.48,83.13,35.4,83.25,35.42,83.62,35.34,84.01,35.42,84.16,35.36,84.45,35.47,84.45,35.55,85.05,35.75,85.27,35.79,85.37,35.7,85.61,35.65,85.69,35.75,85.95,35.78,86.05,35.84,86.2,36.05,86.19,36.13,86.45,36.22,86.7,36.24,86.75,36.29,86.86,36.3,86.89,36.26,87.0,36.31,87.15,36.3,87.36,36.42,87.57,36.34,87.98,36.44,88.47,36.48,88.57,36.46,88.77,36.29,88.93,36.36,89.13,36.25,89.23,36.3,89.29,36.23,89.77,36.07,89.94,36.07,89.94,36.14,90.02,36.21,90.0,36.28,90.04,36.28,90.24,36.16,90.66,36.13,90.85,36.02,90.92,36.03,90.98,36.11,91.12,36.12,91.05,36.24,91.07,36.3,91.03,36.32,91.04,36.53,90.74,36.59,90.71,36.66,90.75,36.72,90.73,36.83,90.85,36.92,91.04,36.93,91.18,37.03,91.3,37.01,91.28,37.16,91.19,37.21,91.19,37.27,91.07,37.48,90.96,37.48,90.78,37.65,90.52,37.73,90.53,38.32,90.36,38.3,90.35,38.23,90.28,38.24,90.14,38.34,90.18,38.4,90.11,38.42,90.11,38.48,90.43,38.49,90.46,38.56,90.61,38.59,90.66,38.67,91.3,38.75,91.45,38.81,92.42,39.01,92.37,39.06,92.34,39.24,92.64,39.51,92.8,40.15,92.91,40.31,92.93,40.57,93.76,40.66,93.82,40.79,93.81,40.88,94.01,41.11,94.53,41.51,94.75,41.54,94.86,41.67,95.14,41.77,95.3,41.57,95.34,41.64,95.57,41.8,96.05,41.94,96.14,42.02,96.08,42.15,96.18,42.22,96.04,42.33,96.07,42.41,95.98,42.44,96.1,42.6,96.39,42.73]]],["台湾省",710000,121.509,25.044,[[120.44,22.44,120.57,22.36,120.64,22.24,120.7,21.93,120.87,21.9,120.98,22.53,121.03,22.65,121.21,22.77,121.43,23.14,121.66,24.01,121.64,24.1,121.89,24.53,121.84,24.84,122.01,25.0,121.95,25.03,121.92,25.14,121.75,25.16,121.62,25.29,121.44,25.27,121.37,25.16,121.02,25.04,120.89,24.77,120.69,24.6,120.25,23.84,120.1,23.7,120.11,23.34,120.02,23.07,120.13,23.0,120.27,22.56,120.44,22.44]]],["香港特别行政区",810000,114.173,22.32,[[114.03,22.5,113.92,22.42,113.92,22.37,114.03,22.35,113.9,22.31,113.85,22.19,114.0,22.21,114.07,22.33,114.15,22.3,114.12,22.27,114.16,22.23,114.27,22.2,114.26,22.29,114.31,22.26,114.28,22.39,114.39,22.36,114.41,22.43,114.33,22.48,114.22,22.43,114.34,22.5,114.26,22.55,114.03,22.5]]]];
+const D = {"meta":{"title":"疑难就医导航 · 全国医院专科能力榜","scope":"覆盖 31 个省级行政区 · 109 家三甲医院 · 14 个部位专科","note":"演示数据：医院为真实实体，评分与指标为构造值，不代表任何官方评审或真实排名。","updated":"2026-12-08"},"depts":["神经","眼科","耳鼻喉","口腔","心脏","乳腺甲状腺","肝胆","消化","泌尿","骨科","血液","妇产","儿科","皮肤"],"centers":{"上海市":[121.473,31.232],"云南省":[102.712,25.041],"内蒙古自治区":[111.671,40.818],"北京市":[116.405,39.905],"吉林省":[125.325,43.887],"四川省":[104.066,30.659],"天津市":[117.19,39.126],"宁夏回族自治区":[106.278,38.466],"安徽省":[117.283,31.861],"山东省":[117.001,36.676],"山西省":[112.549,37.857],"广东省":[113.281,23.125],"广西壮族自治区":[108.32,22.824],"新疆维吾尔自治区":[87.618,43.793],"江苏省":[118.767,32.042],"江西省":[115.892,28.676],"河北省":[114.502,38.045],"河南省":[113.665,34.758],"浙江省":[120.154,30.287],"海南省":[110.331,20.032],"湖北省":[114.299,30.584],"湖南省":[112.982,28.194],"甘肃省":[103.824,36.058],"福建省":[119.306,26.075],"西藏自治区":[91.132,29.66],"贵州省":[106.713,26.578],"辽宁省":[123.429,41.797],"重庆市":[106.505,29.533],"陕西省":[108.948,34.263],"青海省":[101.779,36.623],"黑龙江省":[126.642,45.757]},"hospitals":[{"id":"H001","n":"北京协和医院","p":"北京市","c":"北京市","lv":"三甲","b":97,"k":["神经","消化","泌尿","皮肤","乳腺甲状腺"]},{"id":"H002","n":"首都医科大学附属北京天坛医院","p":"北京市","c":"北京市","lv":"三甲","b":88,"k":["神经"]},{"id":"H003","n":"中国医学科学院阜外医院","p":"北京市","c":"北京市","lv":"三甲","b":87,"k":["心脏"]},{"id":"H004","n":"北京大学第一医院","p":"北京市","c":"北京市","lv":"三甲","b":92,"k":["泌尿","皮肤","儿科","消化","心脏"]},{"id":"H005","n":"首都医科大学附属北京同仁医院","p":"北京市","c":"北京市","lv":"三甲","b":89,"k":["眼科","耳鼻喉"]},{"id":"H006","n":"北京积水潭医院","p":"北京市","c":"北京市","lv":"三甲","b":87,"k":["骨科"]},{"id":"H007","n":"中国医学科学院肿瘤医院","p":"北京市","c":"北京市","lv":"三甲","b":88,"k":["乳腺甲状腺","肝胆","消化","泌尿"]},{"id":"H008","n":"北京大学口腔医院","p":"北京市","c":"北京市","lv":"三甲","b":86,"k":["口腔"]},{"id":"H009","n":"首都医科大学附属北京安贞医院","p":"北京市","c":"北京市","lv":"三甲","b":85,"k":["心脏"]},{"id":"H010","n":"首都医科大学宣武医院","p":"北京市","c":"北京市","lv":"三甲","b":84,"k":["神经"]},{"id":"H011","n":"首都医科大学附属北京儿童医院","p":"北京市","c":"北京市","lv":"三甲","b":85,"k":["儿科","血液"]},{"id":"H012","n":"上海交通大学医学院附属瑞金医院","p":"上海市","c":"上海市","lv":"三甲","b":95,"k":["血液","消化","心脏","乳腺甲状腺","皮肤","神经"]},{"id":"H013","n":"复旦大学附属中山医院","p":"上海市","c":"上海市","lv":"三甲","b":94,"k":["心脏","肝胆","消化","泌尿","骨科"]},{"id":"H014","n":"复旦大学附属华山医院","p":"上海市","c":"上海市","lv":"三甲","b":93,"k":["神经","皮肤","骨科"]},{"id":"H015","n":"上海交通大学医学院附属仁济医院","p":"上海市","c":"上海市","lv":"三甲","b":91,"k":["消化","肝胆","妇产","泌尿"]},{"id":"H016","n":"上海交通大学医学院附属第九人民医院","p":"上海市","c":"上海市","lv":"三甲","b":90,"k":["口腔"]},{"id":"H017","n":"上海市第六人民医院","p":"上海市","c":"上海市","lv":"三甲","b":89,"k":["骨科","耳鼻喉"]},{"id":"H018","n":"复旦大学附属肿瘤医院","p":"上海市","c":"上海市","lv":"三甲","b":90,"k":["乳腺甲状腺","肝胆","消化"]},{"id":"H019","n":"复旦大学附属眼耳鼻喉科医院","p":"上海市","c":"上海市","lv":"三甲","b":88,"k":["眼科","耳鼻喉"]},{"id":"H020","n":"上海交通大学医学院附属上海儿童医学中心","p":"上海市","c":"上海市","lv":"三甲","b":87,"k":["儿科","心脏"]},{"id":"H021","n":"上海市第一人民医院","p":"上海市","c":"上海市","lv":"三甲","b":86,"k":["眼科","泌尿","消化"]},{"id":"H022","n":"天津医科大学总医院","p":"天津市","c":"天津市","lv":"三甲","b":89,"k":["神经","消化","泌尿","骨科"]},{"id":"H023","n":"天津医科大学肿瘤医院","p":"天津市","c":"天津市","lv":"三甲","b":88,"k":["乳腺甲状腺","肝胆"]},{"id":"H024","n":"天津市天津医院","p":"天津市","c":"天津市","lv":"三甲","b":82,"k":["骨科"]},{"id":"H025","n":"中国医学科学院血液病医院","p":"天津市","c":"天津市","lv":"三甲","b":86,"k":["血液"]},{"id":"H026","n":"重庆医科大学附属第一医院","p":"重庆市","c":"重庆市","lv":"三甲","b":90,"k":["神经","肝胆","消化","骨科","妇产"]},{"id":"H027","n":"陆军军医大学第一附属医院（西南医院）","p":"重庆市","c":"重庆市","lv":"三甲","b":89,"k":["肝胆","消化","骨科","皮肤"]},{"id":"H028","n":"陆军军医大学第二附属医院（新桥医院）","p":"重庆市","c":"重庆市","lv":"三甲","b":86,"k":["心脏","血液","泌尿"]},{"id":"H029","n":"重庆医科大学附属儿童医院","p":"重庆市","c":"重庆市","lv":"三甲","b":86,"k":["儿科"]},{"id":"H030","n":"河北医科大学第二医院","p":"河北省","c":"石家庄市","lv":"三甲","b":84,"k":["神经","心脏","消化"]},{"id":"H031","n":"河北医科大学第三医院","p":"河北省","c":"石家庄市","lv":"三甲","b":83,"k":["骨科"]},{"id":"H032","n":"河北省肿瘤医院","p":"河北省","c":"石家庄市","lv":"三甲","b":80,"k":["乳腺甲状腺","肝胆"]},{"id":"H033","n":"山西医科大学第一医院","p":"山西省","c":"太原市","lv":"三甲","b":82,"k":["神经","消化","泌尿"]},{"id":"H034","n":"山西白求恩医院","p":"山西省","c":"太原市","lv":"三甲","b":80,"k":["骨科","心脏"]},{"id":"H035","n":"内蒙古医科大学附属医院","p":"内蒙古自治区","c":"呼和浩特市","lv":"三甲","b":80,"k":["心脏","神经","骨科"]},{"id":"H036","n":"内蒙古自治区人民医院","p":"内蒙古自治区","c":"呼和浩特市","lv":"三甲","b":79,"k":["消化","泌尿","儿科"]},{"id":"H037","n":"中国医科大学附属第一医院","p":"辽宁省","c":"沈阳市","lv":"三甲","b":88,"k":["皮肤","消化","神经","肝胆"]},{"id":"H038","n":"中国医科大学附属盛京医院","p":"辽宁省","c":"沈阳市","lv":"三甲","b":86,"k":["儿科","妇产","骨科","泌尿"]},{"id":"H039","n":"辽宁省肿瘤医院","p":"辽宁省","c":"沈阳市","lv":"三甲","b":81,"k":["乳腺甲状腺"]},{"id":"H040","n":"沈阳市骨科医院","p":"辽宁省","c":"沈阳市","lv":"三甲","b":78,"k":["骨科"]},{"id":"H041","n":"吉林大学第一医院","p":"吉林省","c":"长春市","lv":"三甲","b":85,"k":["神经","肝胆","消化","儿科"]},{"id":"H042","n":"吉林大学第二医院","p":"吉林省","c":"长春市","lv":"三甲","b":82,"k":["眼科","妇产","骨科"]},{"id":"H043","n":"哈尔滨医科大学附属第一医院","p":"黑龙江省","c":"哈尔滨市","lv":"三甲","b":85,"k":["神经","心脏","眼科"]},{"id":"H044","n":"哈尔滨医科大学附属第二医院","p":"黑龙江省","c":"哈尔滨市","lv":"三甲","b":84,"k":["心脏","肝胆","泌尿"]},{"id":"H045","n":"哈尔滨医科大学附属肿瘤医院","p":"黑龙江省","c":"哈尔滨市","lv":"三甲","b":81,"k":["乳腺甲状腺"]},{"id":"H046","n":"南京鼓楼医院","p":"江苏省","c":"南京市","lv":"三甲","b":92,"k":["骨科","消化","心脏","妇产"]},{"id":"H047","n":"江苏省人民医院","p":"江苏省","c":"南京市","lv":"三甲","b":91,"k":["心脏","泌尿","眼科","乳腺甲状腺"]},{"id":"H048","n":"东部战区总医院","p":"江苏省","c":"南京市","lv":"三甲","b":88,"k":["肝胆","消化","神经"]},{"id":"H049","n":"东南大学附属中大医院","p":"江苏省","c":"南京市","lv":"三甲","b":85,"k":["皮肤","神经","妇产"]},{"id":"H050","n":"南京市第一医院","p":"江苏省","c":"南京市","lv":"三甲","b":82,"k":["心脏","骨科"]},{"id":"H051","n":"浙江大学医学院附属第一医院","p":"浙江省","c":"杭州市","lv":"三甲","b":93,"k":["肝胆","血液","消化","泌尿","心脏"]},{"id":"H052","n":"浙江大学医学院附属第二医院","p":"浙江省","c":"杭州市","lv":"三甲","b":92,"k":["心脏","神经","骨科","眼科"]},{"id":"H053","n":"浙江大学医学院附属邵逸夫医院","p":"浙江省","c":"杭州市","lv":"三甲","b":89,"k":["消化","肝胆","妇产"]},{"id":"H054","n":"浙江省肿瘤医院","p":"浙江省","c":"杭州市","lv":"三甲","b":85,"k":["乳腺甲状腺"]},{"id":"H055","n":"温州医科大学附属第一医院","p":"浙江省","c":"温州市","lv":"三甲","b":84,"k":["骨科","消化","神经"]},{"id":"H056","n":"安徽医科大学第一附属医院","p":"安徽省","c":"合肥市","lv":"三甲","b":84,"k":["皮肤","消化","神经","骨科"]},{"id":"H057","n":"中国科学技术大学附属第一医院（安徽省立医院）","p":"安徽省","c":"合肥市","lv":"三甲","b":86,"k":["心脏","肝胆","血液"]},{"id":"H058","n":"福建医科大学附属协和医院","p":"福建省","c":"福州市","lv":"三甲","b":86,"k":["神经","心脏","血液"]},{"id":"H059","n":"福建省立医院","p":"福建省","c":"福州市","lv":"三甲","b":84,"k":["消化","骨科","泌尿"]},{"id":"H060","n":"厦门大学附属第一医院","p":"福建省","c":"厦门市","lv":"三甲","b":83,"k":["心脏","妇产","消化"]},{"id":"H061","n":"厦门大学附属中山医院","p":"福建省","c":"厦门市","lv":"三甲","b":81,"k":["骨科","皮肤"]},{"id":"H062","n":"南昌大学第一附属医院","p":"江西省","c":"南昌市","lv":"三甲","b":84,"k":["消化","神经","心脏"]},{"id":"H063","n":"南昌大学第二附属医院","p":"江西省","c":"南昌市","lv":"三甲","b":82,"k":["心脏","骨科","眼科"]},{"id":"H064","n":"山东大学齐鲁医院","p":"山东省","c":"济南市","lv":"三甲","b":92,"k":["心脏","神经","消化","血液","妇产"]},{"id":"H065","n":"山东省立医院","p":"山东省","c":"济南市","lv":"三甲","b":90,"k":["骨科","耳鼻喉","眼科","泌尿"]},{"id":"H066","n":"青岛大学附属医院","p":"山东省","c":"青岛市","lv":"三甲","b":87,"k":["骨科","肝胆","消化"]},{"id":"H067","n":"郑州大学第一附属医院","p":"河南省","c":"郑州市","lv":"三甲","b":93,"k":["肝胆","消化","神经","泌尿","骨科","儿科"]},{"id":"H068","n":"河南省人民医院","p":"河南省","c":"郑州市","lv":"三甲","b":89,"k":["心脏","神经","眼科","妇产"]},{"id":"H069","n":"河南省肿瘤医院","p":"河南省","c":"郑州市","lv":"三甲","b":84,"k":["乳腺甲状腺"]},{"id":"H070","n":"华中科技大学同济医学院附属同济医院","p":"湖北省","c":"武汉市","lv":"三甲","b":94,"k":["肝胆","消化","泌尿","骨科","妇产","神经"]},{"id":"H071","n":"华中科技大学同济医学院附属协和医院","p":"湖北省","c":"武汉市","lv":"三甲","b":93,"k":["心脏","血液","皮肤","耳鼻喉"]},{"id":"H072","n":"武汉大学人民医院（湖北省人民医院）","p":"湖北省","c":"武汉市","lv":"三甲","b":89,"k":["心脏","眼科","消化"]},{"id":"H073","n":"武汉大学中南医院","p":"湖北省","c":"武汉市","lv":"三甲","b":87,"k":["肝胆","泌尿","骨科"]},{"id":"H074","n":"中南大学湘雅医院","p":"湖南省","c":"长沙市","lv":"三甲","b":94,"k":["神经","骨科","消化","肝胆","皮肤"]},{"id":"H075","n":"中南大学湘雅二医院","p":"湖南省","c":"长沙市","lv":"三甲","b":92,"k":["心脏","妇产","泌尿","儿科"]},{"id":"H076","n":"中南大学湘雅三医院","p":"湖南省","c":"长沙市","lv":"三甲","b":86,"k":["妇产","肝胆","骨科"]},{"id":"H077","n":"湖南省肿瘤医院","p":"湖南省","c":"长沙市","lv":"三甲","b":84,"k":["乳腺甲状腺","肝胆"]},{"id":"H078","n":"中山大学附属第一医院","p":"广东省","c":"广州市","lv":"三甲","b":95,"k":["骨科","神经","消化","泌尿","肝胆","妇产"]},{"id":"H079","n":"广东省人民医院","p":"广东省","c":"广州市","lv":"三甲","b":91,"k":["心脏","眼科","皮肤"]},{"id":"H080","n":"中山大学孙逸仙纪念医院","p":"广东省","c":"广州市","lv":"三甲","b":88,"k":["乳腺甲状腺","肝胆","泌尿"]},{"id":"H081","n":"南方医科大学南方医院","p":"广东省","c":"广州市","lv":"三甲","b":89,"k":["消化","肝胆","骨科","血液"]},{"id":"H082","n":"中山大学附属肿瘤医院","p":"广东省","c":"广州市","lv":"三甲","b":89,"k":["乳腺甲状腺","肝胆","消化"]},{"id":"H083","n":"广州市妇女儿童医疗中心","p":"广东省","c":"广州市","lv":"三甲","b":86,"k":["儿科","妇产"]},{"id":"H084","n":"中山大学中山眼科中心","p":"广东省","c":"广州市","lv":"三甲","b":90,"k":["眼科"]},{"id":"H085","n":"广西医科大学第一附属医院","p":"广西壮族自治区","c":"南宁市","lv":"三甲","b":83,"k":["心脏","肝胆","消化","骨科"]},{"id":"H086","n":"广西壮族自治区人民医院","p":"广西壮族自治区","c":"南宁市","lv":"三甲","b":81,"k":["眼科","妇产","泌尿"]},{"id":"H087","n":"海南省人民医院","p":"海南省","c":"海口市","lv":"三甲","b":80,"k":["心脏","神经","消化"]},{"id":"H088","n":"海南医学院第一附属医院","p":"海南省","c":"海口市","lv":"三甲","b":78,"k":["骨科","泌尿","儿科"]},{"id":"H089","n":"四川大学华西医院","p":"四川省","c":"成都市","lv":"三甲","b":96,"k":["神经","消化","心脏","骨科","肝胆","泌尿","血液"]},{"id":"H090","n":"四川大学华西口腔医院","p":"四川省","c":"成都市","lv":"三甲","b":90,"k":["口腔"]},{"id":"H091","n":"四川省人民医院","p":"四川省","c":"成都市","lv":"三甲","b":88,"k":["骨科","心脏","神经","消化"]},{"id":"H092","n":"成都市第三人民医院","p":"四川省","c":"成都市","lv":"三甲","b":80,"k":["心脏","消化","骨科"]},{"id":"H093","n":"贵州医科大学附属医院","p":"贵州省","c":"贵阳市","lv":"三甲","b":82,"k":["神经","肝胆","消化"]},{"id":"H094","n":"贵州省人民医院","p":"贵州省","c":"贵阳市","lv":"三甲","b":81,"k":["心脏","骨科","耳鼻喉"]},{"id":"H095","n":"昆明医科大学第一附属医院","p":"云南省","c":"昆明市","lv":"三甲","b":83,"k":["神经","心脏","消化","妇产"]},{"id":"H096","n":"云南省第一人民医院","p":"云南省","c":"昆明市","lv":"三甲","b":81,"k":["肝胆","骨科","眼科"]},{"id":"H097","n":"西藏自治区人民医院","p":"西藏自治区","c":"拉萨市","lv":"三甲","b":72,"k":["消化","心脏"]},{"id":"H098","n":"西藏军区总医院","p":"西藏自治区","c":"拉萨市","lv":"三甲","b":70,"k":["神经","骨科"]},{"id":"H099","n":"空军军医大学第一附属医院（西京医院）","p":"陕西省","c":"西安市","lv":"三甲","b":91,"k":["骨科","心脏","皮肤","神经","消化"]},{"id":"H100","n":"西安交通大学第一附属医院","p":"陕西省","c":"西安市","lv":"三甲","b":88,"k":["肝胆","消化","心脏","儿科"]},{"id":"H101","n":"空军军医大学第二附属医院（唐都医院）","p":"陕西省","c":"西安市","lv":"三甲","b":86,"k":["心脏","神经","血液"]},{"id":"H102","n":"兰州大学第一医院","p":"甘肃省","c":"兰州市","lv":"三甲","b":81,"k":["消化","心脏","肝胆"]},{"id":"H103","n":"兰州大学第二医院","p":"甘肃省","c":"兰州市","lv":"三甲","b":82,"k":["骨科","神经","泌尿"]},{"id":"H104","n":"青海省人民医院","p":"青海省","c":"西宁市","lv":"三甲","b":76,"k":["心脏","骨科","消化"]},{"id":"H105","n":"青海大学附属医院","p":"青海省","c":"西宁市","lv":"三甲","b":75,"k":["肝胆","神经"]},{"id":"H106","n":"宁夏医科大学总医院","p":"宁夏回族自治区","c":"银川市","lv":"三甲","b":80,"k":["心脏","神经","骨科"]},{"id":"H107","n":"宁夏回族自治区人民医院","p":"宁夏回族自治区","c":"银川市","lv":"三甲","b":77,"k":["消化","妇产"]},{"id":"H108","n":"新疆医科大学第一附属医院","p":"新疆维吾尔自治区","c":"乌鲁木齐市","lv":"三甲","b":82,"k":["心脏","肝胆","骨科","神经"]},{"id":"H109","n":"新疆维吾尔自治区人民医院","p":"新疆维吾尔自治区","c":"乌鲁木齐市","lv":"三甲","b":80,"k":["消化","眼科","泌尿"]}]};
+
+const PARTS = [
+  {k:"神经",   name:"颅脑",     sub:"神经外科",  full:"神经外科 · 神经内科",   x:50, y:5.2, r:0.16,
+   dz:"脑胶质瘤 · 颅内动脉瘤 · 难治性癫痫 · 帕金森"},
+  {k:"眼科",   name:"眼",       sub:"眼科",      full:"眼科",                  x:46, y:7.1, r:0.16,
+   dz:"视网膜脱离 · 黄斑病变 · 角膜移植"},
+  {k:"口腔",   name:"口腔颌面", sub:"口腔科",    full:"口腔颌面外科",          x:50, y:9.0, r:0.16,
+   dz:"口腔癌根治 · 颌面缺损修复 · 正颌"},
+  {k:"耳鼻喉", name:"耳鼻咽喉", sub:"耳鼻咽喉",  full:"耳鼻咽喉头颈外科",      x:50, y:10.8, r:0.14,
+   dz:"喉癌 · 听神经瘤 · 人工耳蜗植入"},
+  {k:"血液",   name:"血液",     sub:"血液科",    full:"血液科",                x:53, y:11.3, r:0.14,
+   dz:"急性白血病 · 淋巴瘤 · 造血干细胞移植"},
+  {k:"乳腺甲状腺",name:"乳腺甲状腺",sub:"乳腺外科",full:"乳腺 · 甲状腺外科",    x:44.5, y:15.4, r:0.16,
+   dz:"乳腺癌保乳 · 甲状腺癌颈清扫"},
+  {k:"皮肤",   name:"皮肤",     sub:"皮肤科",    full:"皮肤科",                x:31, y:16.0, r:0.18,
+   dz:"重症药疹 · 天疱疮 · 黑素瘤"},
+  {k:"心脏",   name:"心胸",     sub:"心血管",    full:"心血管内科 · 心脏外科", x:50, y:24.0, r:0.16,
+   dz:"主动脉夹层 · 瓣膜置换 · 复杂先心"},
+  {k:"肝胆",   name:"肝胆胰",   sub:"肝胆外科",  full:"肝胆胰外科",            x:46, y:26.0, r:0.15,
+   dz:"肝移植 · 胰十二指肠切除 · 肝门胆管癌"},
+  {k:"消化",   name:"胃肠",     sub:"消化内科",  full:"消化内科 · 胃肠外科",   x:50, y:31.7, r:0.15,
+   dz:"胃癌根治 · 炎症性肠病 · 食管裂孔疝"},
+  {k:"泌尿",   name:"泌尿",     sub:"泌尿外科",  full:"泌尿外科",              x:50, y:37.1, r:0.15,
+   dz:"肾癌保肾 · 前列腺癌根治 · 膀胱全切"},
+  {k:"妇产",   name:"妇产生殖", sub:"妇产科",    full:"妇产科 · 生殖医学",      x:50, y:42.7, r:0.15,
+   dz:"卵巢癌 · 子宫内膜癌 · 试管婴儿"},
+  {k:"骨科",   name:"骨与关节", sub:"骨科",      full:"骨科 · 运动医学",       x:44, y:71.5, r:0.16,
+   dz:"脊柱侧弯矫形 · 关节置换 · 骨肿瘤保肢"},
+  {k:"儿科",   name:"儿科",     sub:"儿科",      full:"儿科 · 小儿外科",       x:80, y:5.0, r:0.20,
+   dz:"儿童白血病 · 先天性心脏病 · 新生儿重症"}
+];
+
+/* 身体大区 → 科室（第一级：位置；第二级：专科）
+   图形与区域划分来自 @broberg/bodymap（MIT），viewBox 260×470 */
+const ZONES = [
+  {k:"head",    name:"头面",  parts:["神经","眼科","口腔","儿科"],        cx:130, cy:42,  h:108},
+  {k:"neck",    name:"颈部",  parts:["耳鼻喉","血液","乳腺甲状腺"],        cx:130, cy:70,  h:64},
+  {k:"chest",   name:"胸部",  parts:["心脏","乳腺甲状腺","皮肤"],          cx:130, cy:112, h:94},
+  {k:"abdomen", name:"腹部",  parts:["肝胆","消化","泌尿"],                cx:130, cy:164, h:88},
+  {k:"pelvis",  name:"盆腔",  parts:["妇产","泌尿"],                       cx:130, cy:205, h:74},
+  {k:"upper",   name:"上肢",  parts:["骨科","皮肤"],                       cx:73,  cy:174, h:200},
+  {k:"lower",   name:"下肢",  parts:["骨科"],                              cx:115, cy:316, h:238}
+];
+/* 骨科 / 儿科 不是单一部位：不点亮任何一区，只在全身中心打点 */
+const WHOLE = {k:"whole", name:"全身", parts:["骨科","儿科"], cx:130, cy:235, h:470};
+function zoneOf(k){
+  if (WHOLE.parts.indexOf(k) >= 0) return WHOLE;
+  for (let i = 0; i < ZONES.length; i++) if (ZONES[i].parts.indexOf(k) >= 0) return ZONES[i];
+  return null;
+}
+
+const PROV_LIST = Object.keys(D.centers);
+const HOS = D.hospitals;
+const HOS_BY_ID = {};
+HOS.forEach(function(h){ HOS_BY_ID[h.id] = h; });
+const HAS_DATA = new Set(HOS.map(h => h.p));
+const PROV_N = {};
+HOS.forEach(h => { PROV_N[h.p] = (PROV_N[h.p] || 0) + 1; });
+
+/* ============ 工具 ============ */
+function hash01(s){
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return ((h >>> 0) % 100000) / 100000;
+}
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+
+function scoreOf(h, dept){ return SCORE[h.id + "|" + dept] || 42; }
+
+/* 分数标定：同一部位内按原始信号排名做百分位映射。
+   同部位第 1 名 = 99.4，末位 = 42。跨部位之间不可横向比较（各部位各有一套名次）。 */
+const SCORE = {};
+(function calibrate(){
+  D.depts.forEach(function(d){
+    const arr = HOS.map(function(h){
+      const narrow = h.k.length <= 3 ? 15 : 0;   // 专科型医院，跨科应大幅掉分
+      const sig = h.b + (h.k.indexOf(d) >= 0 ? 8 : -(10 + narrow)) + (hash01(h.n + "|" + d) * 6 - 3);
+      return { id: h.id, sig: sig };
+    });
+    arr.sort(function(a, b){ return b.sig - a.sig; });
+    const n = arr.length;
+    arr.forEach(function(x, i){
+      const p = n > 1 ? i / (n - 1) : 0;
+      SCORE[x.id + "|" + d] = Math.round((99.4 - Math.pow(p, 0.92) * 57.4) * 10) / 10;
+    });
+  });
+})();
+function metricsOf(h, dept){
+  const sc = scoreOf(h, dept);
+  const t = clamp((sc - 50) / 50, 0, 1);
+  return {
+    sc: sc,
+    cx: Math.round((0.42 + t * 0.32) * 1000) / 10,      // 三四级手术占比 %
+    rare: Math.round(900 + t * 2600),                   // 年疑难病例
+    wait: Math.round(7 + t * 26),                       // 平均预约等待 天
+    cure: Math.round((92.5 + t * 6.2) * 10) / 10,
+    los: Math.round((9.2 - t * 2.1) * 10) / 10,
+    fee: Math.round((2.6 + t * 3.4) * 10) / 10
+  };
+}
+function difficulty(h, dept){
+  const m = metricsOf(h, dept);
+  return Math.round(m.sc * 0.55 + m.cx * 0.30 + m.rare / 40 * 0.15);
+}
+
+/* 省份热力值 = 该省在该部位下的最高分 */
+function provHeat(dept){
+  const map = {};
+  for (let i = 0; i < HOS.length; i++){
+    const h = HOS[i], s = scoreOf(h, dept);
+    if (!(h.p in map) || s > map[h.p].best) map[h.p] = { best: s, n: PROV_N[h.p] };
+  }
+  return map;
+}
+
+/* ============ 状态 ============ */
+const S = { dept:"神经", zone:null, prov:null, hid:null, view:"board", sortKey:"diff", sortAsc:false };
+
+/* ============ 颜色 ============ */
+const HEAT = [
+  [0.00, [14, 18, 17]],     // 近黑
+  [0.28, [34, 41, 38]],     // 深灰（微绿）
+  [0.56, [76, 84, 80]],     // 中灰
+  [0.78, [142, 152, 147]],  // 浅灰：接近"透白"
+  [0.90, [96, 190, 158]],   // 灰绿过渡
+  [1.00, [0, 232, 148]]     // 荧光绿：顶尖
+];
+function heatRGB(v01){
+  v01 = clamp(v01, 0, 1);
+  for (let i = 1; i < HEAT.length; i++){
+    if (v01 <= HEAT[i][0]){
+      const a = HEAT[i-1], b = HEAT[i];
+      const t = (v01 - a[0]) / (b[0] - a[0] || 1);
+      return [ a[1][0] + (b[1][0]-a[1][0])*t,
+               a[1][1] + (b[1][1]-a[1][1])*t,
+               a[1][2] + (b[1][2]-a[1][2])*t ];
+    }
+  }
+  return HEAT[HEAT.length-1][1];
+}
+const rgba = (c, al) => "rgba(" + (c[0]|0) + "," + (c[1]|0) + "," + (c[2]|0) + "," + al + ")";
+
+/* 图例渐变 */
+(function(){
+  const el = document.getElementById("lbar");
+  let stops = [];
+  for (let i = 0; i <= 10; i++){
+    const c = heatRGB(i / 10);
+    stops.push("rgb(" + (c[0]|0) + "," + (c[1]|0) + "," + (c[2]|0) + ") " + (i*10) + "%");
+  }
+  el.style.background = "linear-gradient(90deg," + stops.join(",") + ")";
+})();
+
+/* ============ 投影（Lambert 正形圆锥，中国标准参数） ============ */
+const RAD = Math.PI / 180;
+const P1 = 25, P2 = 47, LON0 = 105, LAT0 = 35;
+const NN = Math.log(Math.cos(P1*RAD)/Math.cos(P2*RAD)) /
+           Math.log(Math.tan(Math.PI/4 + P2*RAD/2)/Math.tan(Math.PI/4 + P1*RAD/2));
+const FF = Math.cos(P1*RAD) * Math.pow(Math.tan(Math.PI/4 + P1*RAD/2), NN) / NN;
+const RHO0 = FF / Math.pow(Math.tan(Math.PI/4 + LAT0*RAD/2), NN);
+function proj(lon, lat){
+  const rho = FF / Math.pow(Math.tan(Math.PI/4 + lat*RAD/2), NN);
+  const th = NN * (lon - LON0) * RAD;
+  return [rho * Math.sin(th), RHO0 - rho * Math.cos(th)];
+}
+
+/* ============ 地图 ============ */
+const canvas = document.getElementById("map");
+const ctx = canvas.getContext("2d");
+const stageEl = document.getElementById("mapbox");
+const tipEl = document.getElementById("tip");
+
+let W = 0, H = 0, SC = 1, OX = 0, OY = 0, DPR = 1;
+const shape = {};      // provName -> [[x,y],...] 屏幕坐标环
+const bboxOf = {};     // provName -> {x0,y0,x1,y1}
+const curFill = {};    // provName -> [r,g,b]
+const southW = [];     // 南海诸岛经纬度环（画到插图）
+let hoverProv = null;
+let needLayout = true;
+let focus = 0;   // 0=全国视图 1=省视图，用于压暗动画
+/* 视图变换：vk/vtx/vty 是当前，tv* 是目标，逐帧逼近 —— 点省放大、点空白缩回 */
+let vk = 1, vtx = 0, vty = 0;
+let tvk = 1, tvtx = 0, tvty = 0;
+/* 静默动效：最后一次交互时间 + 是否要求减少动效 */
+let lastAct = -4000;
+const REDUCE = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+const MAPBB = { x0: 0, y0: 0, x1: 1, y1: 1 };   // 地图内容的实际范围，扫光按它走
+
+function layout(){
+  const r = stageEl.getBoundingClientRect();
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = Math.max(320, r.width);
+  H = Math.max(280, r.height);
+  canvas.width = Math.round(W * DPR);
+  canvas.height = Math.round(H * DPR);
+  canvas.style.width = W + "px";
+  canvas.style.height = H + "px";
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  MAPBB.x0 = 1e9; MAPBB.y0 = 1e9; MAPBB.x1 = -1e9; MAPBB.y1 = -1e9;
+  const raw = [];
+  southW.length = 0;
+  for (let i = 0; i < GEO.length; i++){
+    const g = GEO[i], rings = [];
+    for (let ri = 0; ri < g[4].length; ri++){
+      const f = g[4][ri], pts = [];
+      let maxLat = -90;
+      for (let k = 0; k < f.length; k += 2){
+        if (f[k+1] > maxLat) maxLat = f[k+1];
+        pts.push(proj(f[k], f[k+1]));
+      }
+      // 纬度低于 17° 的环 = 南海诸岛，主图不参与取景，改画到右下角插图
+      if (maxLat < 17){
+        const sp = [];
+        for (let k = 0; k < f.length; k += 2) sp.push([f[k], f[k+1]]);
+        southW.push(sp);
+        continue;
+      }
+      for (let k = 0; k < pts.length; k++){
+        const p = pts[k];
+        if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0];
+        if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1];
+      }
+      rings.push(pts);
+    }
+    if (rings.length) raw.push([g[0], rings]);
+  }
+  const bw = x1 - x0, bh = y1 - y0;
+  const tiny = W < 640;
+  const padTop = tiny ? 16 : 34, padBot = tiny ? 18 : 16, padX = tiny ? 6 : 30;
+  SC = Math.min((W - padX*2) / bw, (H - padTop - padBot) / bh);
+  OX = W/2 - SC * (x0 + x1)/2;
+  OY = padTop + (H - padTop - padBot)/2 + SC * (y0 + y1)/2;
+
+  for (let i = 0; i < raw.length; i++){
+    const name = raw[i][0], rings = raw[i][1];
+    let bx0 = 1e9, by0 = 1e9, bx1 = -1e9, by1 = -1e9;
+    const sc = rings.map(pts => pts.map(p => {
+      const x = OX + SC * p[0], y = OY - SC * p[1];
+      if (x < bx0) bx0 = x; if (x > bx1) bx1 = x;
+      if (y < by0) by0 = y; if (y > by1) by1 = y;
+      return [x, y];
+    }));
+    shape[name] = sc;
+    bboxOf[name] = { x0:bx0, y0:by0, x1:bx1, y1:by1 };
+    if (bx0 < MAPBB.x0) MAPBB.x0 = bx0;
+    if (bx1 > MAPBB.x1) MAPBB.x1 = bx1;
+    if (by0 < MAPBB.y0) MAPBB.y0 = by0;
+    if (by1 > MAPBB.y1) MAPBB.y1 = by1;
+  }
+  needLayout = false;
+  setViewTarget();
+  vk = tvk; vtx = tvtx; vty = tvty;   // 改尺寸时不要从旧缩放慢慢滑过去
+}
+
+function setViewTarget(){
+  if (!S.prov || !bboxOf[S.prov]){ tvk = 1; tvtx = 0; tvty = 0; return; }
+  const b = bboxOf[S.prov];
+  const bw = Math.max(1, b.x1 - b.x0), bh = Math.max(1, b.y1 - b.y0);
+  const k = Math.max(1, Math.min(5.5, Math.min(W * 0.82 / bw, H * 0.78 / bh)));
+  tvk = k;
+  tvtx = W / 2 - k * (b.x0 + b.x1) / 2;
+  tvty = H / 2 - k * (b.y0 + b.y1) / 2;
+}
+function baseToView(x, y){ return [x * vk + vtx, y * vk + vty]; }
+
+function toXY(lon, lat){
+  const p = proj(lon, lat);
+  return [OX + SC * p[0], OY - SC * p[1]];
+}
+
+function inPoly(x, y, rings){
+  let inside = false;
+  for (let r = 0; r < rings.length; r++){
+    const pts = rings[r];
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++){
+      const xi = pts[i][0], yi = pts[i][1], xj = pts[j][0], yj = pts[j][1];
+      if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) inside = !inside;
+    }
+  }
+  return inside;
+}
+function pickProv(sx, sy){
+  const x = (sx - vtx) / vk, y = (sy - vty) / vk;
+  let best = null, bestArea = Infinity;
+  for (const name in bboxOf){
+    const b = bboxOf[name];
+    if (x < b.x0 || x > b.x1 || y < b.y0 || y > b.y1) continue;
+    if (inPoly(x, y, shape[name])){
+      const a = (b.x1-b.x0) * (b.y1-b.y0);
+      if (a < bestArea){ bestArea = a; best = name; }
+    }
+  }
+  return best;
+}
+
+/* 医院点位置：省中心 + 黄金角螺旋 */
+function dotPos(prov, idx, total){
+  const c = D.centers[prov];
+  if (!c) return null;
+  const base = toXY(c[0], c[1]);
+  const p = baseToView(base[0], base[1]);   // 中心跟着缩放走
+  if (total <= 1) return p;
+  const ang = idx * 2.39996 + 0.6;          // 偏移留在屏幕像素，放大后不会飞出省外
+  const rad = 26 + Math.sqrt(idx) * 21;
+  return [p[0] + Math.cos(ang) * rad, p[1] + Math.sin(ang) * rad * 0.82];
+}
+
+/* 当前应显示的医院点 */
+function activeDots(){
+  const rank = ranking(S.dept, S.prov);
+  if (S.prov){
+    const byProv = rank.filter(r => r.h.p === S.prov).slice(0, 9);
+    const out = [];
+    byProv.forEach((r, i) => {
+      const p = dotPos(S.prov, i, byProv.length);
+      if (p) out.push({ x:p[0], y:p[1], r:r, i:i });
+    });
+    return out;
+  }
+  // 全国视图不画医院点 —— 省中心打点会误导位置，也稀释注意力
+  return [];
+}
+
+let heatCache = {}, targetCache = {}, heatLo = 42, heatHi = 99;
+function refreshHeat(){
+  heatCache = provHeat(S.dept);
+  // 只在「省级最高分」的真实分布区间内拉开色阶，避免 42~70 的空白段吃掉对比度
+  heatLo = 62; heatHi = 99.6;
+  targetCache = {};
+  for (const name in heatCache){
+    const raw = (heatCache[name].best - heatLo) / (heatHi - heatLo);
+    targetCache[name] = heatRGB(Math.pow(clamp(raw, 0, 1), 1.6));
+  }
+  for (const name in shape){
+    if (!(name in targetCache)) targetCache[name] = [14, 22, 19];
+    if (!curFill[name]) curFill[name] = targetCache[name].slice();
+  }
+}
+
+function drawMap(ts){
+  if (needLayout) layout();
+  ctx.clearRect(0, 0, W, H);
+
+  // 底纹网格
+  ctx.save();
+  ctx.strokeStyle = "rgba(232,238,242,.028)";
+  ctx.lineWidth = 1;
+  const step = 64;
+  ctx.beginPath();
+  for (let x = (W % step) / 2; x < W; x += step){ ctx.moveTo(x + .5, 0); ctx.lineTo(x + .5, H); }
+  for (let y = (H % step) / 2; y < H; y += step){ ctx.moveTo(0, y + .5); ctx.lineTo(W, y + .5); }
+  ctx.stroke();
+  ctx.restore();
+
+  focus += ((S.prov ? 1 : 0) - focus) * 0.09;   // 每帧一次，不要放进循环
+  // 静默 0.7s 后才起脉冲，一交互立刻停
+  const idleAmp = REDUCE ? 0 : Math.max(0, Math.min(1, (ts - lastAct - 700) / 900));
+
+  // 缩放动画：指数逼近，快而不晃
+  vk  += (tvk  - vk)  * 0.14;
+  vtx += (tvtx - vtx) * 0.14;
+  vty += (tvty - vty) * 0.14;
+  if (Math.abs(tvk - vk) < 0.0015 && Math.abs(tvtx - vtx) < 0.6 && Math.abs(tvty - vty) < 0.6){
+    vk = tvk; vtx = tvtx; vty = tvty;
+  }
+
+  const names = Object.keys(shape);
+  ctx.save();
+  ctx.setTransform(DPR * vk, 0, 0, DPR * vk, DPR * vtx, DPR * vty);
+  // 右栏选了哪家医院 → 在图上把它的省框出来，操作才有回音
+  const selProvName = (S.hid && HOS_BY_ID[S.hid]) ? HOS_BY_ID[S.hid].p : null;
+  // 1 填充
+  for (let i = 0; i < names.length; i++){
+    const name = names[i];
+    const target = targetCache[name] || [14, 22, 19];
+    const cur = curFill[name] || target;
+    const nx = cur[0] + (target[0]-cur[0]) * 0.11;
+    const ny = cur[1] + (target[1]-cur[1]) * 0.11;
+    const nz = cur[2] + (target[2]-cur[2]) * 0.11;
+    curFill[name] = [nx, ny, nz];
+
+    const isSel = (S.prov === name);
+    const isHov = (hoverProv === name);
+    const isHit = (selProvName === name);
+    let col = [nx, ny, nz];
+    if (isHov && !isSel) col = [nx + 16, ny + 16, nz + 16];
+    if (isHit && !isSel) col = [nx + 20, ny + 20, nz + 18];
+
+    // 静默扫光：一条光带从左往右扫过全国；整省提亮 + 省界发亮，动得看得见
+    let bandF = 0;
+    if (idleAmp > 0 && !S.prov && !isHov && !isHit){
+      const bx0 = bboxOf[name].x0, bx1 = bboxOf[name].x1;
+      const span = Math.max(1, MAPBB.x1 - MAPBB.x0);
+      const bandX = MAPBB.x0 - 160 + ((ts % 5600) / 5600) * (span + 320);
+      const f = Math.max(0, 1 - Math.abs((bx0 + bx1) / 2 - bandX) / 200);
+      bandF = Math.pow(f, 1.8) * idleAmp;
+      if (bandF > 0.02){
+        const b = bandF * 20;
+        col = [col[0] + b * 0.8, col[1] + b * 1.2, col[2] + b];
+      }
+    }
+    // 下钻态：非选中省份压暗，把注意力收到一个省上
+    if (S.prov && !isSel){
+      const d = focus * 0.60;
+      col = [col[0] * (1 - d) + 14 * d, col[1] * (1 - d) + 20 * d, col[2] * (1 - d) + 17 * d];
+    }
+
+    const rings = shape[name];
+    ctx.beginPath();
+    for (let r = 0; r < rings.length; r++){
+      const pts = rings[r];
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k][0], pts[k][1]);
+      ctx.closePath();
+    }
+    // 放大后填色压暗，只留描边，否则整屏一块荧光绿
+    const selDark = isSel && vk > 1.25;
+    const fillCol = selDark ? [col[0] * 0.34 + 5, col[1] * 0.36 + 8, col[2] * 0.34 + 6] : col;
+    ctx.fillStyle = rgba(fillCol, isSel ? 0.95 : 0.86);
+    ctx.fill();
+    ctx.strokeStyle = isSel ? "rgba(140,255,205,.95)"
+                    : isHov ? "rgba(232,238,242,.45)"
+                    : bandF > 0.02 ? "rgba(120,240,190," + (0.18 + bandF * 0.55).toFixed(2) + ")"
+                    : "rgba(232,238,242,.18)";
+    ctx.lineWidth = (isSel ? 1.6 : 1 + bandF * 0.7) / vk;
+    ctx.stroke();
+    // 选中医院的所在省：橙色虚线框，跟人体图的橙点同一套语义
+    if (isHit && !isSel){
+      ctx.save();
+      ctx.setLineDash([5 / vk, 4 / vk]);
+      ctx.strokeStyle = "rgba(255,126,58,.92)";
+      ctx.lineWidth = 1.5 / vk;
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // 2 未收录地区斜纹标记（港澳台）
+  for (let i = 0; i < names.length; i++){
+    const name = names[i];
+    if (HAS_DATA.has(name)) continue;
+    const b = bboxOf[name];
+    ctx.save();
+    ctx.beginPath();
+    const rings = shape[name];
+    for (let r = 0; r < rings.length; r++){
+      const pts = rings[r];
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k][0], pts[k][1]);
+      ctx.closePath();
+    }
+    ctx.clip();
+    ctx.strokeStyle = "rgba(232,238,242,.045)";
+    ctx.lineWidth = 1 / vk;
+    const sp = 7 / vk;
+    ctx.beginPath();
+    for (let x = b.x0 - (b.y1 - b.y0); x < b.x1 + (b.y1 - b.y0); x += sp){
+      ctx.moveTo(x, b.y1); ctx.lineTo(x + (b.y1 - b.y0), b.y0);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore();   // 退出缩放变换，后面全部按屏幕坐标画
+
+  // 3 选中省辉光
+  if (S.prov && shape[S.prov]){
+    const c = D.centers[S.prov];
+    if (c){
+      const p = baseToView.apply(null, toXY(c[0], c[1]));
+      const rr = 190 * Math.max(1, vk * 0.9);
+      const g = ctx.createRadialGradient(p[0], p[1], 4, p[0], p[1], rr);
+      g.addColorStop(0, "rgba(0,224,138,.14)");
+      g.addColorStop(1, "rgba(0,224,138,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(p[0]-rr, p[1]-rr, rr*2, rr*2);
+    }
+  }
+
+  // 4 医院点
+  const dots = activeDots();
+  const pulse = (ts % 2200) / 2200;
+  for (let i = 0; i < dots.length; i++){
+    const d = dots[i];
+    const sel = S.hid && d.r.h.id === S.hid;
+    const big = S.prov ? Math.min(1.7, 1 + (vk - 1) * 0.16) : 0.72;
+    const rr = (sel ? 5.4 : 3.4) * big;
+    // 脉冲环
+    const pr = (sel ? 8 : 6) + pulse * (sel ? 26 : 18);
+    ctx.beginPath();
+    ctx.arc(d.x, d.y, pr * big, 0, Math.PI*2);
+    ctx.strokeStyle = "rgba(0,224,138," + (sel ? 0.45 * (1-pulse) : 0.22 * (1-pulse)) + ")";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    // 十字准星
+    ctx.beginPath();
+    ctx.moveTo(d.x - rr - 4, d.y); ctx.lineTo(d.x - rr - 1, d.y);
+    ctx.moveTo(d.x + rr + 1, d.y); ctx.lineTo(d.x + rr + 4, d.y);
+    ctx.moveTo(d.x, d.y - rr - 4); ctx.lineTo(d.x, d.y - rr - 1);
+    ctx.moveTo(d.x, d.y + rr + 1); ctx.lineTo(d.x, d.y + rr + 4);
+    ctx.strokeStyle = sel ? "rgba(99,245,180,.9)" : "rgba(232,238,242,.45)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    // 实心点
+    ctx.beginPath();
+    ctx.arc(d.x, d.y, rr, 0, Math.PI*2);
+    ctx.fillStyle = sel ? "#63F5B4" : "#00E08A";
+    ctx.fill();
+    ctx.strokeStyle = "#050706";
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    // 排名数字
+    if (S.prov){
+      ctx.font = "600 10px ui-monospace,Consolas,monospace";
+      ctx.fillStyle = sel ? "#63F5B4" : "rgba(232,238,242,.62)";
+      ctx.textAlign = "left";
+      ctx.fillText(String(i + 1), d.x + rr + 4, d.y - rr - 3);
+    }
+  }
+
+  drawTopLabels();
+  drawSouthInset();
+}
+
+/* 全国视图：把最强几个省的名字直接画在地图上，别让人只看颜色猜 */
+function drawTopLabels(){
+  if (S.prov) return;
+  const tiny = W < 640;
+  const all = Object.keys(heatCache)
+    .sort(function(a, b){ return heatCache[b].best - heatCache[a].best; });
+  const list = all.slice(0, tiny ? 3 : 5);
+  // 右栏点了哪家 → 它的省也要有名有姓，否则光有虚线框等于没标
+  const selP = (S.hid && HOS_BY_ID[S.hid]) ? HOS_BY_ID[S.hid].p : null;
+
+  // 标签直接带上名次与分数，别让人对着地名猜高低
+  function label(name, kind){
+    const c = D.centers[name];
+    if (!c) return;
+    const p = baseToView.apply(null, toXY(c[0], c[1]));
+    const txt = name.replace(/(省|市|自治区|壮族|回族|维吾尔)/g, "");
+    const fs = tiny ? 10 : (kind === "top" ? 12 : 10.5);
+    const rk = String(all.indexOf(name) + 1).padStart(2, "0");
+    const padX = tiny ? 4 : 6, gap = 5, bh = fs + 8;
+
+    ctx.font = (kind === "top" ? "600 " : "500 ") + fs +
+      'px "PingFang SC","Microsoft YaHei",sans-serif';
+    const tw = ctx.measureText(txt).width;
+    const rkFont = "500 " + (tiny ? 8 : 9) + "px ui-monospace,Consolas,monospace";
+    ctx.font = rkFont; const rkW = rk ? ctx.measureText(rk).width + gap : 0;
+
+    const bw2 = padX * 2 + rkW + tw;
+    const bx = clamp(p[0] - bw2/2, 3, W - bw2 - 3);
+    const by = clamp(p[1] - bh/2, 3, H - bh - 3);
+    const cy = by + bh/2 + 0.5;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(bx, by, bw2, bh);
+    if (kind === "top")        ctx.fillStyle = "rgba(0,224,138,.94)";
+    else if (kind === "sel")   ctx.fillStyle = "rgba(46,20,10,.92)";
+    else                       ctx.fillStyle = "rgba(6,9,8,.84)";
+    ctx.fill();
+    ctx.strokeStyle = kind === "top" ? "rgba(99,245,180,.95)"
+                    : kind === "sel" ? "rgba(255,140,80,.95)"
+                    : "rgba(232,238,242,.30)";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    let x = bx + padX;
+    if (rk){
+      ctx.font = rkFont;
+      ctx.fillStyle = kind === "top" ? "rgba(6,40,26,.85)"
+                    : kind === "sel" ? "rgba(255,150,95,.95)"
+                    : "rgba(232,238,242,.5)";
+      ctx.fillText(rk, x, cy);
+      x += rkW;
+    }
+    ctx.font = (kind === "top" ? "600 " : "500 ") + fs +
+      'px "PingFang SC","Microsoft YaHei",sans-serif';
+    ctx.fillStyle = kind === "top" ? "#FFF6EC"
+                  : kind === "sel" ? "#FFD9BC"
+                  : "rgba(242,245,243,.88)";
+    ctx.fillText(txt, x, cy);
+    ctx.restore();
+  }
+
+  list.forEach(function(name, i){
+    label(name, name === selP ? "sel" : (i === 0 ? "top" : "plain"));
+  });
+  if (selP && list.indexOf(selP) < 0) label(selP, "sel");
+}
+
+/* 南海诸岛插图（右下角），保证领土范围完整 */
+function drawSouthInset(){
+  if (!southW.length || vk > 1.02) return;
+  const tiny = W < 640;
+  const bw = tiny ? 56 : 84, bh = tiny ? 68 : 104;
+  const bx = W - bw - (tiny ? 12 : 28), by = H - bh - (tiny ? 12 : 104);
+
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  const rings = southW.map(function(ring){
+    return ring.map(function(pt){
+      const p = proj(pt[0], pt[1]);
+      if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0];
+      if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1];
+      return p;
+    });
+  });
+  const s = Math.min((bw - (tiny ? 10 : 18)) / (x1 - x0), (bh - (tiny ? 18 : 26)) / (y1 - y0));
+  const cx = bx + bw/2 - s * (x0 + x1)/2;
+  const cy = by + (bh - 12)/2 + s * (y0 + y1)/2;
+
+  ctx.save();
+  ctx.fillStyle = "rgba(10,17,22,.72)";
+  ctx.strokeStyle = "rgba(232,238,242,.16)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.rect(bx + .5, by + .5, bw, bh);
+  ctx.fill(); ctx.stroke();
+
+  ctx.beginPath();
+  rings.forEach(function(r){
+    r.forEach(function(p, i){
+      const X = cx + s * p[0], Y = cy - s * p[1];
+      if (i === 0) ctx.moveTo(X, Y); else ctx.lineTo(X, Y);
+    });
+    ctx.closePath();
+  });
+  ctx.fillStyle = "rgba(0,224,138,.16)";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(0,224,138,.38)";
+  ctx.lineWidth = 0.9;
+  ctx.stroke();
+
+  ctx.font = (tiny ? 7.5 : 9) + "px " + "PingFang SC,Microsoft YaHei,sans-serif";
+  ctx.fillStyle = "rgba(232,238,242,.55)";
+  ctx.textAlign = "center";
+  ctx.fillText("南海诸岛", bx + bw/2, by + bh - 6);
+  ctx.restore();
+}
+
+(function loop(ts){
+  drawMap(ts || 0);
+  requestAnimationFrame(loop);
+})(0);
+
+/* ============ 交互：地图 ============ */
+let rafPick = 0;
+canvas.addEventListener("mousemove", function(e){
+  const r = canvas.getBoundingClientRect();
+  const x = e.clientX - r.left, y = e.clientY - r.top;
+  if (rafPick) return;
+  rafPick = requestAnimationFrame(function(){
+    rafPick = 0;
+    const p = pickProv(x, y);
+    if (p !== hoverProv) lastAct = performance.now();
+    hoverProv = p;
+    canvas.style.cursor = p ? "pointer" : "default";
+    if (p){
+      const h = heatCache[p];
+      tipEl.querySelector(".t1").textContent = p + (HAS_DATA.has(p) ? "" : " · 暂未收录");
+      tipEl.querySelector(".t2").innerHTML = h
+        ? "最高专科评分 <em>" + h.best.toFixed(1) + "</em> · 收录 " + h.n + " 家"
+        : "演示数据未覆盖该地区";
+      tipEl.style.left = x + "px";
+      tipEl.style.top = y + "px";
+      tipEl.classList.add("on");
+    } else {
+      tipEl.classList.remove("on");
+    }
+  });
+});
+canvas.addEventListener("mouseleave", function(){
+  hoverProv = null; tipEl.classList.remove("on"); canvas.style.cursor = "default";
+});
+canvas.addEventListener("click", function(e){
+  const r = canvas.getBoundingClientRect();
+  lastAct = performance.now();
+  const p = pickProv(e.clientX - r.left, e.clientY - r.top);
+  if (!p) { selectProv(null); return; }
+  if (!HAS_DATA.has(p)) { selectProv(p); return; }
+  selectProv(S.prov === p ? null : p);
+});
+
+/* ============ 视图渲染 ============ */
+function el(id){ return document.getElementById(id); }
+
+function renderParts(){
+  const chips = el("chips");
+  chips.innerHTML = "";
+
+  // 人体图不接任何鼠标事件：只按当前科室所属大区点亮
+  const svg = el("bodySvg");
+  if (svg){
+    const gs = svg.querySelectorAll(".zparts g");
+    for (let i = 0; i < gs.length; i++){
+      gs[i].classList.toggle("on", S.zone === gs[i].getAttribute("data-zone"));
+    }
+  }
+
+  // 单层按钮：14 个科室，固定两列，不滚动不渐隐（顺序按身体自上而下配对）
+  const ORDER = ["神经","眼科","耳鼻喉","口腔","乳腺甲状腺","心脏","肝胆","消化",
+                 "泌尿","骨科","血液","皮肤","妇产","儿科"];
+  const sorted = ORDER.map(function(k){
+    return PARTS.filter(function(p){ return p.k === k; })[0];
+  }).filter(Boolean);
+  const list = sorted.length === PARTS.length ? sorted : PARTS;
+
+  list.forEach(function(p){
+    const b = document.createElement("button");
+    b.className = "chip" + (S.dept === p.k ? " on" : "");
+    b.dataset.k = p.k;
+    b.innerHTML = "<b>" + p.name + "</b><span>" + p.sub + "</span>";
+    b.addEventListener("click", function(){ setDept(p.k); });
+    chips.appendChild(b);
+  });
+
+  applyZoom();
+}
+
+/* 人体图是静态示意图：全身常显，只把当前科室所在大区点亮并打一个橙点
+   不缩放、不裁切、不接鼠标事件 —— 左栏下半部因此不会被推挤 */
+function applyZoom(){
+  const fig = el("fig"), dot = el("focusDot");
+  const stage = document.querySelector(".body-stage");
+  const svg = el("bodySvg");
+  if (!fig || !dot || !stage || !svg) return;
+  const wrap = stage.parentNode;
+  const z = S.zone === "whole" ? WHOLE
+          : (S.zone ? ZONES.filter(function(x){ return x.k === S.zone; })[0] : null);
+
+  wrap.classList.add("focusing"); stage.classList.add("focusing");
+  svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
+  fig.style.transform = "none";
+
+  // meet 缩放 = min(宽/260, 高/470)，橙点按屏幕 7px 反算成 viewBox 单位
+  const sc = Math.min(svg.clientWidth / 260, svg.clientHeight / 470) || 1;
+  if (!z){ dot.setAttribute("r", 0); return; }
+  dot.setAttribute("cx", z.cx);
+  dot.setAttribute("cy", z.cy);
+  dot.setAttribute("r", (7 / sc).toFixed(3));
+}
+
+function ranking(dept, prov){
+  const arr = [];
+  for (let i = 0; i < HOS.length; i++){
+    if (prov && HOS[i].p !== prov) continue;
+    arr.push({ h: HOS[i], s: scoreOf(HOS[i], dept), d: difficulty(HOS[i], dept) });
+  }
+  arr.sort(function(a, b){ return b.s - a.s; });
+  return arr;
+}
+
+function renderRank(){
+  const box = el("rank"), hint = el("rankHint");
+  const list = ranking(S.dept, S.prov);
+  const show = S.prov ? list.slice(0, 30) : list.slice(0, 24);
+  el("rankTitle").textContent = (S.prov || "全国") + "排行";
+  hint.textContent = list.length + " 家 · 点行看详情";
+
+  if (!show.length){
+    box.innerHTML = '<div class="empty">该地区暂未收录医院<br>换个省份看看，或切回「全国」</div>';
+    el("detail").innerHTML = "";
+    return;
+  }
+  if (!S.hid || !show.some(function(r){ return r.h.id === S.hid; })) S.hid = show[0].h.id;
+
+  box.innerHTML = show.map(function(r, i){
+    const m = metricsOf(r.h, S.dept);
+    return '<div class="row' + (r.h.id === S.hid ? " on" : "") + (i === 0 ? " top1" : "") +
+      '" data-id="' + r.h.id + '" style="--i:' + i + '">' +
+      '<div class="rk">' + String(i+1).padStart(2, "0") + '</div>' +
+      '<div class="nm"><b>' + r.h.n + '</b><span>' + r.h.c.replace("市","") + ' · ' + r.h.lv + '</span></div>' +
+      '<div class="sc">' + m.sc.toFixed(1) + '<u>疑难 ' + r.d + '</u></div>' +
+    '</div>';
+  }).join("");
+
+  Array.prototype.forEach.call(box.children, function(node){
+    node.addEventListener("click", function(){ selectHos(node.dataset.id); });
+  });
+  renderDetail();
+}
+
+function renderDetail(){
+  const box = el("detail");
+  const arr = ranking(S.dept, S.prov);
+  const item = arr.filter(function(r){ return r.h.id === S.hid; })[0] || arr[0];
+  if (!item){ box.innerHTML = ""; return; }
+  const h = item.h, m = metricsOf(h, S.dept), d = difficulty(h, S.dept);
+  const allList = ranking(S.dept, null);
+  let gRank = 1;
+  for (let i = 0; i < allList.length; i++){ if (allList[i].h.id === h.id){ gRank = i + 1; break; } }
+  const partName = (PARTS.filter(function(p){ return p.k === S.dept; })[0] || {}).name || S.dept;
+
+  const own = h.k.slice(0, 6).map(function(k){
+    const nm = (PARTS.filter(function(p){ return p.k === k; })[0] || {}).name || k;
+    return '<span class="' + (k === S.dept ? "k" : "") + '">' + nm + '</span>';
+  }).join("");
+
+  box.innerHTML =
+    '<div class="dh"><b>' + h.n + '</b><span class="lv">' + h.lv + '</span></div>' +
+    '<div class="dsub">' + h.p + ' · ' + h.c + ' · 本部位全国第 ' +
+      gRank + ' / ' + allList.length + '</div>' +
+    '<div class="kpi">' +
+      '<div><em>专科评分</em><strong>' + m.sc.toFixed(1) + '</strong></div>' +
+      '<div><em>疑难指数</em><strong>' + d + '</strong></div>' +
+      '<div><em>三四级手术占比</em><strong>' + m.cx.toFixed(1) + '<i>%</i></strong></div>' +
+      '<div><em>年疑难病例</em><strong>' + m.rare + '<i>例</i></strong></div>' +
+    '</div>' +
+    '<div class="tags">' + own + '</div>' +
+    '<div class="dfoot"><span>预约等待 <b>' + m.wait + ' 天</b></span>' +
+      '<span>例均 <b>' + m.fee.toFixed(1) + ' 万</b></span>' +
+      '<span>住院 <b>' + m.los.toFixed(1) + ' 天</b></span>' +
+      '<span>好转 <b>' + m.cure.toFixed(1) + '%</b></span></div>';
+}
+
+function renderStageHead(){
+  el("stageTitle").textContent = S.prov || "全国";
+  const list = ranking(S.dept, S.prov);
+  const part = PARTS.filter(function(p){ return p.k === S.dept; })[0];
+  let sel = "";
+  if (!S.prov && S.hid){
+    const hh = HOS.filter(function(x){ return x.id === S.hid; })[0];
+    if (hh) sel = ' · <span class="sel">已选 ' + hh.n + ' · ' + hh.p + '</span>';
+  }
+  el("stageSub").innerHTML = "当前部位 <em>" + part.name + "</em> · " + part.full + sel;
+  const back = el("backAll");
+  if (back) back.hidden = !S.prov;
+}
+
+function renderVerdict(){
+  const box = el("verdict");
+  const part = PARTS.filter(function(p){ return p.k === S.dept; })[0];
+  const all = ranking(S.dept, null);
+  let head = "", go = "";
+
+  if (S.prov){
+    const local = ranking(S.dept, S.prov);
+    const best = local[0];
+    let g = 0;
+    if (best) for (let i = 0; i < all.length; i++){ if (all[i].h.id === best.h.id){ g = i + 1; break; } }
+
+    if (!best){
+      head = '<div class="vz">' +
+        '<span class="vk">空</span>' +
+        '<span class="vt"><i>' + part.name + '</i>' + S.prov + ' 暂未收录</span>' +
+        '<span class="vdz">换个部位，或回全国看 109 家</span>' +
+      '</div>';
+      go = '<div class="vr"><button class="vgo" data-act="all">回全国 →</button></div>';
+    } else {
+      head = '<div class="vz">' +
+        '<span class="vk">省内</span>' +
+        '<span class="vt"><i>' + part.name + '</i>首选 <b>' + best.h.n + '</b></span>' +
+        '<span class="vdz"><b>全国第 ' + g + ' / ' + all.length + '</b>专治 ' + part.dz + '</span>' +
+      '</div>';
+      go = '<div class="vr"><button class="vgo" data-act="hos" data-id="' + best.h.id + '">在排行里看 →</button></div>';
+    }
+  } else {
+    const top = all[0];
+    head = '<div class="vz">' +
+      '<span class="vk">结论</span>' +
+      '<span class="vt"><i>' + part.name + '</i>首选 <b>' + (top ? top.h.n : "—") + '</b></span>' +
+      '<span class="vdz"><b>专治</b>' + part.dz + '</span>' +
+    '</div>';
+    go = top ? '<div class="vr"><button class="vgo" data-act="hos" data-id="' + top.h.id + '">在排行里看 →</button></div>' : "";
+  }
+
+  box.innerHTML = head + go;
+  const b = box.querySelector(".vgo");
+  if (b) b.addEventListener("click", function(){
+    if (b.dataset.act === "all") selectProv(null);
+    else selectHos(b.dataset.id);
+  });
+}
+
+function renderTipcard(){
+  const box = el("tipcard");
+  const part = PARTS.filter(function(p){ return p.k === S.dept; })[0];
+  const scopeList = ranking(S.dept, S.prov);
+  const allList = ranking(S.dept, null);
+  const idx = PARTS.map(function(p){ return p.k; }).indexOf(S.dept) + 1;
+  const flagship = HOS.filter(function(h){
+    return h.k.indexOf(S.dept) >= 0 && (!S.prov || h.p === S.prov);
+  }).length;
+  const top = Object.keys(heatCache)
+    .sort(function(a, b){ return heatCache[b].best - heatCache[a].best; })
+    .slice(0, 3);
+
+  box.innerHTML =
+    '<div class="tc-h"><b>' + part.name + '</b><span>' + String(idx).padStart(2, "0") + ' / 14</span></div>' +
+    '<div class="tc-dept">' + part.full + '</div>' +
+    '<div class="tc-line"></div>' +
+    '<div class="tc-k"><span>' + (S.prov ? "省内收录" : "全国收录") + '</span><b>' + scopeList.length + ' 家</b></div>' +
+    '<div class="tc-k"><span>以该科为重点</span><b>' + flagship + ' 家</b></div>' +
+    '<div class="tc-top">' + top.map(function(p){
+      return '<i>' + p.replace(/(省|市|自治区|壮族|回族|维吾尔)/g, "") +
+        '<em>' + heatCache[p].best.toFixed(1) + '</em></i>';
+    }).join("") + '</div>' +
+    '<div class="tc-note">' + (S.prov ? "本省最强：" : "全国最强：") + (scopeList[0] ? scopeList[0].h.n : "—") +
+      '。评分只做同部位内横向比较，跨部位不可对照。</div>';
+}
+
+function renderMapRank(){
+  const box = el("mapRank");
+  if (!box) return;
+  box.hidden = !!S.prov;   // 用属性，别用行内 display，否则会压过窄屏的隐藏规则
+  if (S.prov) return;
+  const selP = (S.hid && HOS_BY_ID[S.hid]) ? HOS_BY_ID[S.hid].p : null;
+  const list = Object.keys(heatCache)
+    .sort(function(a, b){ return heatCache[b].best - heatCache[a].best; })
+    .slice(0, 5);
+  box.innerHTML = '<div class="mr-t">省级排名 TOP 5</div>' +
+    list.map(function(p, i){
+      return '<button class="mr-r' + (p === selP ? " on" : "") + '" data-p="' + p + '">' +
+        '<i>' + String(i + 1).padStart(2, "0") + '</i>' +
+        '<b>' + p.replace(/(省|市|自治区|壮族|回族|维吾尔)/g, "") + '</b>' +
+        '<em>' + heatCache[p].best.toFixed(1) + '</em></button>';
+    }).join("");
+  Array.prototype.forEach.call(box.children, function(n){
+    if (n.tagName !== "BUTTON") return;
+    n.addEventListener("click", function(){ selectProv(n.dataset.p); });
+  });
+}
+
+function renderAll(){
+  refreshHeat();
+  if (!S.zone){ const z0 = zoneOf(S.dept); S.zone = z0 ? z0.k : null; }
+  renderParts();
+  renderRank();
+  renderStageHead();
+  renderVerdict();
+  renderMapRank();
+  renderTipcard();
+  el("pvText").textContent = S.prov || "全国";
+  buildPop();
+}
+
+/* ============ 状态变更 ============ */
+function setDept(k){
+  if (S.dept === k) return;
+  S.dept = k;
+  S.hid = null;
+  const z = zoneOf(k);
+  S.zone = z ? z.k : null;
+  renderAll();
+}
+function selectProv(p){
+  lastAct = performance.now();
+  S.prov = p;
+  S.hid = null;
+  setViewTarget();
+  renderAll();
+  if (S.view === "table") renderTable();
+}
+function selectHos(id){
+  S.hid = id;
+  const h = HOS.filter(function(x){ return x.id === id; })[0];
+  Array.prototype.forEach.call(el("rank").children, function(n){
+    if (n.dataset.id !== id) { n.classList.remove("on"); return; }
+    n.classList.add("on");
+    if (n.scrollIntoView) n.scrollIntoView({ block:"nearest", behavior:"smooth" });
+  });
+  renderDetail();
+  renderStageHead();
+}
+
+/* ============ 地区下拉 ============ */
+function buildPop(){
+  const pop = el("pop");
+  let html = '<div class="grp">范围</div><button data-p="" class="' + (S.prov ? "" : "on") + '">' +
+    '<span class="dot"></span><span class="nm2">全国</span>' +
+    '<span class="cnt">' + HOS.length + ' 家</span></button>';
+  html += '<div class="grp">省级行政区</div>';
+  PROV_LIST.slice().sort(function(a, b){ return (PROV_N[b]||0) - (PROV_N[a]||0); }).forEach(function(p){
+    const n = PROV_N[p] || 0;
+    html += '<button data-p="' + p + '" class="' + (S.prov === p ? "on" : "") + '">' +
+      '<span class="dot"></span><span class="nm2">' +
+      p.replace(/(省|市|自治区|壮族|回族|维吾尔)/g, "") + '</span>' +
+      '<span class="cnt">' + (n || "—") + ' 家</span></button>';
+  });
+  pop.innerHTML = html;
+  Array.prototype.forEach.call(pop.children, function(n){
+    if (n.tagName !== "BUTTON") return;
+    n.addEventListener("click", function(){
+      selectProv(n.dataset.p || null);
+      pop.classList.remove("open");
+    });
+  });
+}
+el("backAll").addEventListener("click", function(){ selectProv(null); });
+el("picker").addEventListener("click", function(e){
+  if (e.target.closest(".pop")) return;
+  el("pop").classList.toggle("open");
+});
+document.addEventListener("click", function(e){
+  if (!e.target.closest("#picker")) el("pop").classList.remove("open");
+});
+
+/* ============ 视图切换 ============ */
+Array.prototype.forEach.call(el("seg").children, function(b){
+  b.addEventListener("click", function(){
+    Array.prototype.forEach.call(el("seg").children, function(x){ x.classList.remove("on"); });
+    b.classList.add("on");
+    S.view = b.dataset.v;
+    const tv = el("tableView");
+    if (S.view === "table"){ tv.classList.add("open"); renderTable(); }
+    else { tv.classList.remove("open"); }
+  });
+});
+
+/* ============ 明细表 ============ */
+const COLS = [
+  {k:"idx",  t:"#",       l:true,  w:58},
+  {k:"name", t:"医院",     l:true},
+  {k:"prov", t:"省 / 市",  l:true,  w:168},
+  {k:"sc",   t:"专科评分", num:true, w:150},
+  {k:"diff", t:"疑难指数", num:true, w:100},
+  {k:"cx",   t:"三四级手术占比", num:true, w:132},
+  {k:"rare", t:"年疑难病例", num:true, w:112},
+  {k:"wait", t:"预约等待", num:true, w:96},
+  {k:"fee",  t:"例均费用", num:true, w:100},
+  {k:"cure", t:"好转率", num:true, w:96}
+];
+
+function renderTable(){
+  // 部位 chips
+  const tc = el("tchips");
+  tc.innerHTML = PARTS.map(function(p){
+    return '<button class="tchip' + (S.dept === p.k ? " on" : "") + '" data-k="' + p.k + '">' + p.name + '</button>';
+  }).join("");
+  Array.prototype.forEach.call(tc.children, function(b){
+    b.addEventListener("click", function(){ setDept(b.dataset.k); renderTable(); });
+  });
+
+  // 表头
+  const th = el("thead");
+  th.innerHTML = COLS.map(function(c){
+    const on = S.sortKey === c.k;
+    return '<th class="' + (c.l ? "l" : "") + (on ? " on" : "") + '" data-k="' + c.k + '"' +
+      (c.w ? ' style="width:' + c.w + 'px"' : '') + '>' + c.t +
+      (on ? '<span class="ar">' + (S.sortAsc ? "▲" : "▼") + '</span>' : '') + '</th>';
+  }).join("");
+  Array.prototype.forEach.call(th.children, function(node){
+    node.addEventListener("click", function(){
+      const k = node.dataset.k;
+      if (k === "idx" || k === "name" || k === "prov") return;
+      if (S.sortKey === k) S.sortAsc = !S.sortAsc;
+      else { S.sortKey = k; S.sortAsc = false; }
+      renderTable();
+    });
+  });
+
+  // 数据
+  let list = ranking(S.dept, S.prov).map(function(r){
+    const m = metricsOf(r.h, S.dept);
+    return { h:r.h, sc:m.sc, diff:r.d, cx:m.cx, rare:m.rare, wait:m.wait, fee:m.fee, cure:m.cure };
+  });
+  if (S.sortKey !== "sc"){
+    list.sort(function(a, b){
+      const va = a[S.sortKey], vb = b[S.sortKey];
+      return S.sortAsc ? va - vb : vb - va;
+    });
+  }
+
+  el("tcount").textContent = (S.prov || "全国") + " · " + list.length + " 家";
+
+  const maxSc = Math.max.apply(null, list.map(function(x){ return x.sc; })) || 1;
+  el("tbody").innerHTML = list.map(function(r, i){
+    return '<tr data-id="' + r.h.id + '">' +
+      '<td class="l" style="font-family:var(--mono);color:var(--ink3)">' + String(i+1).padStart(2,"0") + '</td>' +
+      '<td class="l"><span class="h">' + r.h.n + '</span></td>' +
+      '<td class="l"><span style="color:var(--ink2)">' +
+        r.h.p.replace(/(省|市|自治区|壮族|回族|维吾尔)/g,"") + '</span>' +
+        '<span style="color:var(--ink3)"> · ' + r.h.c.replace("市","") + '</span></td>' +
+      '<td><span class="bar-cell"><i style="width:' + (r.sc / 100 * 100) + '%"></i></span>' +
+        '<span class="num-strong">' + r.sc.toFixed(1) + '</span></td>' +
+      '<td class="num-strong">' + r.diff + '</td>' +
+      '<td>' + r.cx.toFixed(1) + '%</td>' +
+      '<td>' + r.rare + '</td>' +
+      '<td>' + r.wait + ' 天</td>' +
+      '<td>' + r.fee.toFixed(1) + ' 万</td>' +
+      '<td>' + r.cure.toFixed(1) + '%</td>' +
+    '</tr>';
+  }).join("");
+
+  Array.prototype.forEach.call(el("tbody").children, function(tr){
+    tr.addEventListener("click", function(){
+      const id = tr.dataset.id;
+      const h = HOS.filter(function(x){ return x.id === id; })[0];
+      S.prov = h.p; S.hid = id;
+      S.view = "board";
+      Array.prototype.forEach.call(el("seg").children, function(x){ x.classList.toggle("on", x.dataset.v === "board"); });
+      el("tableView").classList.remove("open");
+      renderAll();
+    });
+  });
+}
+
+/* ============ 启动 ============ */
+window.addEventListener("resize", function(){ needLayout = true; });
+new ResizeObserver(function(){ needLayout = true; }).observe(stageEl);
+renderAll();
+renderTable();
+
+applyZoom();
+window.addEventListener("resize", function(){ applyZoom(); });
+</script>
+</body>
+</html>
