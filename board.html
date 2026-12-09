@@ -899,12 +899,12 @@ const brandTotalVal = b => isYear() ? brandTotal(b) * FACTOR / 10000 : Math.roun
 const fmtBrandTotal = b => isYear() ? brandTotalVal(b).toFixed(1) : fmt(brandTotalVal(b));
 
 const MODELS = [
-  { n:'海鸥',    b:'比亚迪', img:'assets/hio.png',      price: 7.38, type:'纯电 · 小型车',   range: 405, v:45200, yoy: 18.4 },
-  { n:'Model Y', b:'特斯拉', img:'assets/modely.png',   price:26.35, type:'纯电 · 中型SUV',  range: 593, v:44800, yoy:  4.2 },
-  { n:'星愿',    b:'吉利',   img:'assets/xingyuan.png',  price: 7.28, type:'纯电 · 小型车',   range: 410, v:43100, yoy: 32.7 },
-  { n:'秦PLUS',  b:'比亚迪', img:'assets/qinplus.png',   price: 8.98, type:'插混 · 紧凑轿车', range:1245, v:38600, yoy:  6.1 },
-  { n:'YU7',     b:'小米',   img:'assets/yu7.png',       price:25.35, type:'纯电 · 中大型SUV',range: 835, v:35400, yoy: null },
-  { n:'MINIEV',  b:'五菱',   img:'assets/miniev.png',    price: 4.58, type:'纯电 · 微型车',   range: 205, v:32800, yoy: 12.4 }
+  { n:'海鸥',    b:'比亚迪', img:'assets/hio.webp',      price: 7.38, type:'纯电 · 小型车',   range: 405, v:45200, yoy: 18.4 },
+  { n:'Model Y', b:'特斯拉', img:'assets/modely.webp',   price:26.35, type:'纯电 · 中型SUV',  range: 593, v:44800, yoy:  4.2 },
+  { n:'星愿',    b:'吉利',   img:'assets/xingyuan.webp',  price: 7.28, type:'纯电 · 小型车',   range: 410, v:43100, yoy: 32.7 },
+  { n:'秦PLUS',  b:'比亚迪', img:'assets/qinplus.webp',   price: 8.98, type:'插混 · 紧凑轿车', range:1245, v:38600, yoy:  6.1 },
+  { n:'YU7',     b:'小米',   img:'assets/yu7.webp',       price:25.35, type:'纯电 · 中大型SUV',range: 835, v:35400, yoy: null },
+  { n:'MINIEV',  b:'五菱',   img:'assets/miniev.webp',    price: 4.58, type:'纯电 · 微型车',   range: 205, v:32800, yoy: 12.4 }
 ];
 const saleAmount = m => m.v * m.price / 10000;  // 亿元
 
@@ -1182,7 +1182,7 @@ function renderHero() {
   $('hero-car').src = top.img;
   $('hero-car').alt = top.b + top.n;
   /* 剪切图层的蒙版跟随当前车图（用它自己的 alpha；file:// 下必须用内联 base64） */
-  const mask = (top.img === 'assets/hio.png' && HERO_MASK.indexOf('data:image') === 0)
+  const mask = (top.img === 'assets/hio.webp' && HERO_MASK.indexOf('data:image') === 0)
     ? HERO_MASK : 'none';
   document.documentElement.style.setProperty('--tint-mask', `url("${mask}")`);
   /* 没有蒙版时必须把上色层藏掉：mask 失效等于整块矩形照常显示，会盖出一方青色 */
