@@ -1,0 +1,1147 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AMZ 运营中台 · 登录</title>
+<style>
+:root{
+  --bg:#05080e;
+  --side:#070b13;
+  --bar:#0a1019;
+  --card:#0c1520;
+  --line:rgba(120,170,220,.11);
+  --line-2:rgba(120,170,220,.20);
+  --t1:#e6eef8;
+  --t2:#9db4c9;
+  --t3:#5e778f;
+  --t4:#3f5568;
+  --cy:#38bdf8;
+  --am:#f5a524;
+  --rd:#ff6b6b;
+  --gn:#3ddc97;
+  --num:"Cascadia Mono",ui-monospace,Consolas,"Courier New",monospace;
+  --side-w:242px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  background:var(--bg);color:var(--t1);overflow:hidden;
+  font-family:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit}
+input{font-family:inherit}
+
+/* ═══════════════ 登录层 ═══════════════ */
+#gate{
+  position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:24px;
+  background:radial-gradient(1400px 900px at 50% 40%,#101d33 0%,#0a1424 46%,#060b14 82%);
+  transition:opacity .42s ease,transform .42s cubic-bezier(.16,1,.3,1);
+}
+#gate.out{opacity:0;transform:scale(1.015);pointer-events:none}
+
+/* 星点：两层平铺的小圆点，远层慢、近层快 —— 速度差出视差。
+   用 transform 平移而不是动 background-position：合成层位移不重绘。
+   inset:-25% 是给平移留的余量，否则移到边缘会露空白。 */
+.stars{
+  position:absolute;inset:-25%;pointer-events:none;background-repeat:repeat;
+  will-change:transform;
+}
+.stars.s1{
+  opacity:.72;
+  background-image:
+    radial-gradient(1.3px 1.3px at 22px 36px,rgba(224,240,255,.95),transparent),
+    radial-gradient(1.1px 1.1px at 88px 64px,rgba(140,195,255,.75),transparent),
+    radial-gradient(1.5px 1.5px at 54px 112px,rgba(234,245,255,.85),transparent),
+    radial-gradient(1.1px 1.1px at 132px 24px,rgba(150,200,255,.65),transparent),
+    radial-gradient(1.1px 1.1px at 96px 136px,rgba(200,225,255,.7),transparent);
+  background-size:157px 157px,139px 139px,173px 173px,121px 121px,191px 191px;
+  animation:drift1 30s linear infinite,breath1 7s ease-in-out infinite alternate;
+}
+.stars.s2{
+  opacity:.5;
+  background-image:
+    radial-gradient(1.6px 1.6px at 40px 30px,rgba(236,247,255,.95),transparent),
+    radial-gradient(1.4px 1.4px at 76px 88px,rgba(170,215,255,.85),transparent),
+    radial-gradient(1.8px 1.8px at 12px 70px,rgba(255,255,255,.9),transparent);
+  background-size:113px 113px,97px 97px,131px 131px;
+  animation:drift2 12s linear infinite,twinkle 3.4s ease-in-out infinite alternate;
+}
+@keyframes drift1{from{transform:translate3d(0,0,0)}to{transform:translate3d(-157px,-139px,0)}}
+@keyframes drift2{from{transform:translate3d(0,0,0)}to{transform:translate3d(97px,-113px,0)}}
+@keyframes twinkle{0%{opacity:.24}100%{opacity:.9}}
+@keyframes breath1{0%{opacity:.52}100%{opacity:.86}}
+@media (prefers-reduced-motion:reduce){ .stars{animation:none!important} }
+
+#gate::after{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(820px 460px at 50% 44%,rgba(38,110,190,.10),transparent 72%);
+}
+
+.card{
+  position:relative;z-index:2;width:min(100%,960px);
+  display:grid;grid-template-columns:1.02fr .98fr;
+  border-radius:18px;overflow:hidden;min-height:648px;
+  background:linear-gradient(180deg,rgba(24,39,62,.94),rgba(14,24,40,.96));
+  border:1px solid rgba(126,170,220,.19);
+  box-shadow:0 48px 130px rgba(0,0,0,.66),inset 0 1px 0 rgba(255,255,255,.045);
+}
+
+/* ── 左：品牌面 ── */
+.card-l{
+  position:relative;padding:54px 50px 42px;display:flex;flex-direction:column;
+  justify-content:space-between;
+  background:radial-gradient(600px 360px at 8% 0%,rgba(40,120,200,.15),transparent 64%);
+  border-right:1px solid rgba(126,170,220,.13);
+}
+.cl-brand{display:flex;align-items:center;gap:12px}
+/* 中间块自己居中：logo 贴顶、内容占中、版本号贴底 —— 三段均匀，
+   比「全部居中」更稳，也不会在底部留一段莫名其妙的空白。 */
+.cl-mid{display:flex;flex-direction:column;justify-content:center;padding:26px 0}
+.cl-mk{
+  width:38px;height:38px;border-radius:10px;display:grid;place-items:center;flex:0 0 auto;
+  background:linear-gradient(160deg,#5fc9f2,#1c8abd);
+  font-size:15px;font-weight:700;color:#04121e;
+  box-shadow:0 6px 20px rgba(56,189,248,.30);
+}
+.cl-brand b{display:block;font-size:14px;font-weight:600;color:#e6f2fd;letter-spacing:.05em}
+.cl-brand i{
+  display:block;font-style:normal;font-size:11px;letter-spacing:.18em;
+  color:var(--t4);font-family:var(--num);margin-top:3px;
+}
+.cl-h{font-size:32px;line-height:1.42;font-weight:600;color:#eef5fc;letter-spacing:.01em}
+.cl-h em{font-style:normal;color:var(--cy);text-shadow:0 0 24px rgba(56,189,248,.35)}
+.cl-p{margin-top:15px;font-size:13.5px;line-height:1.98;color:#849db4;max-width:23em}
+.cl-tags{display:flex;gap:8px;margin-top:26px;flex-wrap:wrap}
+.cl-tags span{
+  display:inline-flex;align-items:center;gap:7px;
+  font-size:12.5px;color:#9db5cb;padding:7px 12px;border-radius:6px;
+  background:rgba(18,31,50,.75);border:1px solid rgba(126,170,220,.12);
+}
+.cl-tags svg{
+  width:13px;height:13px;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;
+}
+.cl-tags .s1 svg{stroke:#5fc9f2}
+.cl-tags .s2 svg{stroke:#3ddc97}
+.cl-tags .s3 svg{stroke:#f5a524}
+.cl-foot{margin-top:0;padding-top:22px}
+/* 单行文案，不手动断行 —— 左栏内容宽约 390px，24 个汉字在 12px 字号下约 312px，
+   放得下；所以这里不给 max-width 收窄，避免被 27em 顶得折行。 */
+.cl-q{font-size:13px;color:#93aec5;line-height:2;white-space:nowrap}
+/* 版本号脱离文档流贴左下角。留在内容流里会被 auto margin 甩到底，
+   和上面的引用隔开一大段，看着像两段不相干的文字。 */
+.cl-cr{
+  font-size:12px;color:#3d5265;font-family:var(--num);letter-spacing:.05em;
+}
+
+/* ── 右：表单面 ── */
+.card-r{padding:56px 50px 46px;display:flex;flex-direction:column;justify-content:center}
+.cr-h{font-size:22px;font-weight:600;color:#f0f7fe;letter-spacing:.03em}
+.cr-s{margin-top:8px;font-size:12px;color:#5a7189;line-height:1.65}
+
+.fld{margin-top:24px}
+.fld label{
+  display:block;font-size:12px;letter-spacing:.12em;color:#5e778f;
+  font-family:var(--num);margin-bottom:8px;
+}
+.fld input{
+  width:100%;height:48px;padding:0 15px;font-size:13.5px;color:var(--t1);
+  background:rgba(8,15,26,.86);border:1px solid rgba(126,170,220,.16);border-radius:8px;
+  outline:none;transition:border-color .18s,box-shadow .18s,background .18s;
+}
+.fld input::placeholder{color:#3a4f63}
+.fld input:focus{
+  border-color:rgba(56,189,248,.55);background:rgba(10,20,34,.92);
+  box-shadow:0 0 0 3px rgba(56,189,248,.09);
+}
+.fld.bad input{border-color:rgba(255,107,107,.7);box-shadow:0 0 0 3px rgba(255,107,107,.10)}
+
+/* 密码 + 眼睛 */
+.pwd{position:relative}
+.pwd input{padding-right:46px;font-size:17px;letter-spacing:.26em}
+.eye{
+  position:absolute;right:6px;top:50%;transform:translateY(-50%);
+  width:32px;height:32px;display:grid;place-items:center;border-radius:6px;
+  color:#4d657a;transition:color .16s,background .16s;
+}
+.eye:hover,.eye.on{color:#8fd8ff;background:rgba(56,189,248,.10)}
+.eye svg{
+  width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.7;
+  stroke-linecap:round;stroke-linejoin:round;
+}
+
+/* 自定义下拉：原生 select 在深色页面上展开是一块白，割裂感太强 */
+.sel{position:relative}
+.sel-btn{
+  width:100%;height:48px;padding:0 40px 0 16px;border-radius:8px;text-align:left;
+  display:flex;align-items:center;justify-content:flex-start;gap:14px;
+  background:rgba(8,15,26,.86);border:1px solid rgba(126,170,220,.16);
+  transition:border-color .18s,box-shadow .18s;
+}
+.sel-btn:hover{border-color:rgba(56,189,248,.34)}
+.sel.open .sel-btn{border-color:rgba(56,189,248,.55);box-shadow:0 0 0 3px rgba(56,189,248,.09)}
+.sel-btn b{font-size:14.5px;font-weight:600;color:#eaf5ff;font-family:var(--num);letter-spacing:.04em}
+.sel-btn i{font-style:normal;font-size:12.5px;color:#68819a;letter-spacing:.03em}
+.sel-ar{
+  position:absolute;right:14px;top:50%;transform:translateY(-50%);
+  width:12px;height:12px;fill:none;stroke:#5e778f;stroke-width:1.9;
+  stroke-linecap:round;stroke-linejoin:round;transition:transform .2s,stroke .2s;
+}
+.sel.open .sel-ar{transform:translateY(-50%) rotate(180deg);stroke:#8fd8ff}
+.sel-list{
+  position:absolute;left:0;right:0;top:calc(100% + 6px);z-index:20;display:none;
+  padding:5px;border-radius:9px;
+  background:#0c1728;border:1px solid rgba(126,170,220,.24);
+  box-shadow:0 22px 54px rgba(0,0,0,.62);
+}
+.sel.open .sel-list{display:block}
+.sel-opt{
+  display:flex;align-items:baseline;gap:13px;padding:10px 11px;border-radius:6px;
+  cursor:pointer;transition:background .14s;
+}
+.sel-opt:hover{background:rgba(56,189,248,.10)}
+.sel-opt.on{background:rgba(56,189,248,.13)}
+.sel-opt b{font-size:13.5px;font-weight:600;color:#e6f5ff;font-family:var(--num)}
+.sel-opt i{font-style:normal;font-size:12px;color:#67809a}
+.sel-opt.on b{color:#8fd8ff}
+.sel-opt u{
+  text-decoration:none;margin-left:auto;font-size:11px;color:#3ddc97;
+  font-family:var(--num);letter-spacing:.06em;
+}
+
+.cr-row{display:flex;align-items:center;justify-content:space-between;margin-top:24px}
+.chk{display:flex;align-items:center;gap:8px;font-size:12.5px;color:#7e96ab;cursor:pointer}
+.chk .bx{
+  width:14px;height:14px;border-radius:4px;border:1px solid rgba(126,170,220,.30);
+  display:grid;place-items:center;transition:all .16s;
+}
+.chk.on .bx{background:var(--cy);border-color:var(--cy)}
+.chk.on .bx::after{
+  content:"";width:7px;height:4px;border-left:1.6px solid #04121e;
+  border-bottom:1.6px solid #04121e;transform:rotate(-45deg) translate(0,-1px);
+}
+.chk.on{color:#a8c2d8}
+.link-s{font-size:12px;color:#4d657a;cursor:pointer;transition:color .16s}
+.link-s:hover{color:#8fd8ff}
+
+.cr-err{
+  margin-top:14px;font-size:12px;color:#ff9d9d;padding:8px 11px;border-radius:7px;
+  background:rgba(255,107,107,.09);border:1px solid rgba(255,107,107,.22);
+  display:none;line-height:1.6;
+}
+.cr-err.on{display:block}
+
+.btn-in{
+  margin-top:26px;height:50px;width:100%;border-radius:9px;position:relative;
+  display:flex;align-items:center;justify-content:center;
+  background:linear-gradient(180deg,#3f9ff0,#1f6fd0);color:#fff;
+  font-size:13.5px;font-weight:600;letter-spacing:.22em;
+  box-shadow:0 10px 30px rgba(31,111,208,.34),inset 0 1px 0 rgba(255,255,255,.24);
+  transition:filter .16s,transform .12s,box-shadow .16s;
+}
+.btn-in:hover{filter:brightness(1.08);box-shadow:0 12px 34px rgba(31,111,208,.42)}
+.btn-in:active{transform:translateY(1px)}
+.btn-in[disabled]{opacity:.62;cursor:default;filter:none}
+.btn-in .spin{display:none;position:absolute;inset:0;place-items:center}
+.btn-in.busy .spin{display:grid}
+.btn-in.busy .lbl{opacity:0}
+.btn-in .spin i{
+  width:16px;height:16px;border-radius:50%;display:block;
+  border:2px solid rgba(255,255,255,.32);border-top-color:#fff;
+  animation:sp .8s linear infinite;
+}
+@keyframes sp{to{transform:rotate(360deg)}}
+
+.cr-stat{
+  margin-top:28px;padding-top:16px;border-top:1px solid rgba(126,170,220,.10);
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  font-size:11.5px;color:#5a7186;font-family:var(--num);letter-spacing:.04em;
+}
+.cr-stat span{display:inline-flex;align-items:center;gap:6px}
+.cr-stat .dot{
+  width:5px;height:5px;border-radius:50%;background:var(--gn);
+  box-shadow:0 0 7px var(--gn);animation:fbp 2.6s infinite;
+}
+.cr-foot{margin-top:12px;font-size:12px;color:#4c6479;line-height:1.75;text-align:center}
+
+/* ═══════════════ 主框架 ═══════════════ */
+#app{position:fixed;inset:0;display:none;grid-template-columns:var(--side-w) 1fr}
+#app.on{display:grid}
+#app{--side-w:242px}
+#app.fold{--side-w:64px}
+
+/* 侧栏 */
+.side{
+  background:var(--side);border-right:1px solid var(--line);
+  display:flex;flex-direction:column;position:relative;z-index:3;overflow:hidden;
+}
+.side-top{
+  height:56px;display:flex;align-items:center;gap:10px;padding:0 18px;
+  border-bottom:1px solid var(--line);flex:0 0 auto;
+}
+.side-top .mk{
+  width:24px;height:24px;border-radius:3px;display:grid;place-items:center;flex:0 0 auto;
+  background:linear-gradient(160deg,rgba(56,189,248,.9),rgba(34,120,200,.75));
+  font-size:13px;font-weight:700;color:#04121e;
+}
+.side-top .nm{font-size:13.5px;letter-spacing:.12em;font-weight:600;color:#cfe6f8;
+  white-space:nowrap;overflow:hidden}
+.side-top .nm i{display:block;font-style:normal;font-size:10.5px;letter-spacing:.16em;
+  color:var(--t4);font-family:var(--num);font-weight:400;margin-top:2px}
+
+.menu{flex:1;overflow-y:auto;padding:12px 0 8px}
+.menu::-webkit-scrollbar{width:5px}
+.menu::-webkit-scrollbar-thumb{background:rgba(56,189,248,.14);border-radius:3px}
+.menu::-webkit-scrollbar-track{background:transparent}
+.mgrp{padding:0 10px;margin-bottom:4px}
+.mgrp-t{
+  font-size:10.5px;letter-spacing:.16em;color:var(--t4);font-family:var(--num);
+  padding:9px 10px 6px;white-space:nowrap;
+}
+.mi{
+  position:relative;display:flex;align-items:center;gap:11px;
+  height:40px;padding:0 11px;border-radius:3px;color:var(--t2);font-size:13px;
+  white-space:nowrap;cursor:pointer;transition:background .15s,color .15s;width:100%;
+  text-align:left;
+}
+.mi:hover{background:rgba(56,189,248,.07);color:var(--t1)}
+.mi.on{background:rgba(56,189,248,.13);color:#bfe7ff}
+.mi.on::before{
+  content:"";position:absolute;left:0;top:9px;bottom:9px;width:2px;border-radius:2px;
+  background:var(--cy);box-shadow:0 0 10px var(--cy);
+}
+.mi svg{width:17px;height:17px;flex:0 0 auto;stroke:currentColor;fill:none;
+  stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;opacity:.85}
+.mi.on svg{opacity:1}
+.mi .tx{overflow:hidden;text-overflow:ellipsis}
+.mi .tag{
+  margin-left:auto;font-size:10.5px;font-family:var(--num);letter-spacing:.04em;
+  color:var(--t4);padding:1px 4px;border-radius:2px;background:rgba(120,170,220,.08);
+  flex:0 0 auto;
+}
+.mi.on .tag{color:#8fd8ff;background:rgba(56,189,248,.14)}
+
+.side-foot{
+  flex:0 0 auto;border-top:1px solid var(--line);padding:10px;
+  display:flex;align-items:center;gap:10px;
+}
+.side-foot .av{
+  width:28px;height:28px;border-radius:50%;flex:0 0 auto;display:grid;place-items:center;
+  font-size:12px;font-weight:600;color:#04121e;
+  background:linear-gradient(150deg,#8fd8ff,#2a9fd8);
+}
+.side-foot .who{min-width:0;flex:1}
+.side-foot .who b{display:block;font-size:12.5px;font-weight:500;color:#d8e8f6;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.side-foot .who i{display:block;font-style:normal;font-size:11px;color:var(--t4);
+  white-space:nowrap;margin-top:2px}
+.side-foot .out{
+  width:26px;height:26px;border-radius:3px;display:grid;place-items:center;flex:0 0 auto;
+  color:var(--t4);transition:all .16s;
+}
+.side-foot .out:hover{color:#ff9d9d;background:rgba(255,107,107,.10)}
+.side-foot .out svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.5;
+  stroke-linecap:round;stroke-linejoin:round}
+
+/* 折叠态 */
+#app.fold .side-top{padding:0 0;justify-content:center}
+#app.fold .side-top .nm{display:none}
+#app.fold .mgrp{padding:0 8px}
+#app.fold .mgrp-t{height:1px;padding:0;margin:12px 10px;overflow:hidden;
+  background:var(--line);font-size:0}
+#app.fold .mi{justify-content:center;padding:0}
+#app.fold .mi .tx,#app.fold .mi .tag{display:none}
+#app.fold .side-foot{justify-content:center;padding:10px 0}
+#app.fold .side-foot .who,#app.fold .side-foot .out{display:none}
+#app.fold .mi::after{
+  content:attr(data-t);position:absolute;left:calc(100% + 8px);top:50%;
+  transform:translateY(-50%) scale(.94);transform-origin:left center;
+  background:#0e1a28;border:1px solid var(--line-2);color:#dbeaf8;
+  font-size:12.5px;padding:5px 10px;border-radius:3px;white-space:nowrap;
+  opacity:0;pointer-events:none;transition:opacity .14s,transform .14s;z-index:9;
+  box-shadow:0 8px 24px rgba(0,0,0,.5);
+}
+#app.fold .mi:hover::after{opacity:1;transform:translateY(-50%) scale(1)}
+
+/* 主区 */
+.main{display:flex;flex-direction:column;min-width:0;background:var(--bg)}
+.topbar{
+  height:56px;flex:0 0 auto;display:flex;align-items:center;gap:14px;
+  padding:0 18px;border-bottom:1px solid var(--line);background:var(--bar);
+}
+.tb-fold{
+  width:30px;height:30px;border-radius:3px;display:grid;place-items:center;
+  color:var(--t3);transition:all .16s;flex:0 0 auto;
+}
+.tb-fold:hover{color:var(--cy);background:rgba(56,189,248,.08)}
+.tb-fold svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.6;
+  stroke-linecap:round}
+.crumb{display:flex;align-items:center;gap:9px;font-size:13.5px;color:var(--t3);
+  min-width:0;flex:0 1 auto;white-space:nowrap;overflow:hidden}
+.crumb > *{flex:0 0 auto}
+.crumb i{font-style:normal;color:var(--t4)}
+.crumb b{color:#dbeaf8;font-weight:500;white-space:nowrap}
+.tb-env{
+  display:inline-flex;align-items:center;gap:6px;font-size:11.5px;letter-spacing:.1em;
+  font-family:var(--num);color:#7ef0b4;padding:3px 8px;border-radius:2px;
+  background:rgba(61,220,151,.08);border:1px solid rgba(61,220,151,.22);
+  margin-left:4px;white-space:nowrap;
+}
+.tb-env::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--gn);
+  box-shadow:0 0 7px var(--gn)}
+
+/* ── 顶栏粒度筛选（站点 / 店铺 / 产品 / 日期） ──
+   不设 overflow:hidden：下拉弹层是 absolute，父级一裁就没了。
+   窄屏靠 .crumb 收缩让步，按钮本身不许被压成半截。 */
+.tb-filters{
+  display:flex;align-items:center;gap:6px;flex:1 1 auto;min-width:0;
+  padding-left:12px;margin-left:2px;border-left:1px solid var(--line);
+}
+.flt{position:relative;flex:0 1 auto;min-width:0}
+.flt-btn{
+  display:flex;align-items:center;gap:7px;height:30px;padding:0 9px;border-radius:3px;
+  border:1px solid var(--line);background:rgba(16,30,48,.55);min-width:0;
+  font-size:12.5px;color:var(--t2);white-space:nowrap;transition:all .16s;
+}
+.flt-btn i{font-style:normal;font-size:11px;letter-spacing:.08em;color:var(--t4);
+  font-family:var(--num);flex:0 0 auto}
+.flt-btn b{font-weight:500;color:#cfe4f6;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.flt-btn .ar{
+  width:9px;height:9px;stroke:currentColor;fill:none;stroke-width:1.9;
+  stroke-linecap:round;stroke-linejoin:round;color:var(--t3);transition:transform .18s;
+  flex:0 0 auto;
+}
+.flt-btn:hover{border-color:var(--line-2);background:rgba(56,189,248,.07)}
+.flt-btn:hover .ar{color:var(--t2)}
+/* 非默认值才点亮 —— 默认态保持灰，避免四个绿条一起抢眼 */
+.flt.on .flt-btn{border-color:rgba(56,189,248,.42);background:rgba(56,189,248,.10)}
+.flt.on .flt-btn i{color:#5f93b8}
+.flt.on .flt-btn b{color:#9fdcff}
+.flt.on .flt-btn .ar{color:#6fb8dd}
+.flt.open .flt-btn{border-color:rgba(56,189,248,.55);background:rgba(56,189,248,.14)}
+.flt.open .flt-btn .ar{transform:rotate(180deg)}
+
+.flt-pop{
+  position:absolute;top:calc(100% + 6px);left:0;z-index:70;min-width:100%;width:max-content;
+  display:none;flex-direction:column;padding:5px;
+  background:linear-gradient(180deg,rgba(20,36,58,.99),rgba(11,22,37,.99));
+  border:1px solid rgba(120,170,220,.26);border-radius:4px;
+  box-shadow:0 18px 44px rgba(0,0,0,.62),inset 0 1px 0 rgba(140,220,255,.07);
+}
+.flt.open .flt-pop{display:flex}
+.flt-opt{
+  display:flex;align-items:center;padding:7px 10px;border-radius:2px;cursor:pointer;
+  font-size:12.5px;color:var(--t2);white-space:nowrap;transition:background .12s;
+}
+.flt-opt:hover{background:rgba(56,189,248,.10);color:#dbeaf8}
+.flt-opt.on{color:#9fdcff}
+.flt-opt.on::after{content:"✓";margin-left:auto;padding-left:16px;font-size:11.5px;color:var(--cy)}
+.flt-clear{
+  height:30px;padding:0 10px;border-radius:3px;font-size:12px;color:var(--t3);
+  border:1px dashed rgba(120,170,220,.22);white-space:nowrap;flex:0 0 auto;
+  opacity:0;pointer-events:none;transition:all .16s;margin-left:4px;
+}
+.flt-clear.on{opacity:1;pointer-events:auto;color:#9fdcff;border-color:rgba(56,189,248,.34)}
+.flt-clear:hover{background:rgba(56,189,248,.09)}
+
+/* 窄屏分级让步：先收标签，再收面包屑和时间，最后整组收起。
+   四级都留着会互相盖住（1100px 实测：产品「全部产品」压在日期「今天」上）。 */
+@media (max-width:1360px){
+  .flt-btn i{display:none}
+  .flt-btn{padding:0 8px;gap:5px}
+  .tb-filters{padding-left:10px;gap:5px}
+}
+@media (max-width:1180px){
+  .tb-time{display:none}
+  .crumb > span:first-of-type{display:none}   /* 只留当前页名，去掉「运营中心 /」 */
+  .crumb i{display:none}
+}
+@media (max-width:1000px){
+  .tb-filters{display:none}
+}
+
+.tb-r{margin-left:auto;display:flex;align-items:center;gap:6px;flex:0 0 auto}
+.tb-time{font-size:12px;color:var(--t4);font-family:var(--num);margin-right:8px;
+  letter-spacing:.02em;white-space:nowrap}
+.tb-ic{
+  width:32px;height:32px;border-radius:3px;display:grid;place-items:center;
+  color:var(--t3);position:relative;transition:all .16s;
+}
+.tb-ic:hover{color:var(--cy);background:rgba(56,189,248,.08)}
+.tb-ic svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.5;
+  stroke-linecap:round;stroke-linejoin:round}
+.tb-ic .dot{
+  position:absolute;top:7px;right:7px;width:5px;height:5px;border-radius:50%;
+  background:var(--rd);box-shadow:0 0 7px var(--rd);
+}
+.tb-user{
+  display:flex;align-items:center;gap:8px;padding:4px 8px 4px 4px;border-radius:3px;
+  transition:background .16s;margin-left:2px;
+}
+.tb-user:hover{background:rgba(56,189,248,.07)}
+.tb-user .av{
+  width:24px;height:24px;border-radius:50%;display:grid;place-items:center;
+  font-size:11.5px;font-weight:600;color:#04121e;
+  background:linear-gradient(150deg,#8fd8ff,#2a9fd8);
+}
+.tb-user .nn{font-size:12.5px;color:var(--t2);white-space:nowrap}
+
+.content{flex:1;min-height:0;position:relative;padding:14px}
+/* 模块外壳只留 iframe 本体 —— 上面那层标题条与顶栏面包屑、看板自己的 ribbon 三重重复，
+   且「可交互 · 点风险条目展开处置链路」是当日监测页的文案，挂到广告页上直接是错的。 */
+.frame{
+  position:absolute;inset:14px;border:1px solid rgba(120,170,220,.18);border-radius:4px;
+  overflow:hidden;background:#04080f;display:flex;flex-direction:column;
+  box-shadow:0 0 0 1px rgba(0,0,0,.6),0 18px 50px rgba(0,0,0,.4),inset 0 1px 0 rgba(140,220,255,.06);
+}
+.frame iframe{flex:1;width:100%;border:0;display:block;min-height:0}
+
+/* 未接入的空状态 */
+.empty{
+  position:absolute;inset:14px;border:1px solid rgba(120,170,220,.13);border-radius:6px;
+  display:none;flex-direction:column;align-items:center;justify-content:center;
+  gap:15px;background:
+    radial-gradient(560px 320px at 50% 46%,rgba(34,120,200,.08),transparent 70%),
+    rgba(9,16,26,.30);
+}
+.empty.on{display:flex}
+.empty::before,.empty::after{
+  content:"";position:absolute;width:15px;height:15px;
+  border:1px solid rgba(56,189,248,.42);
+}
+.empty::before{left:-1px;top:-1px;border-right:0;border-bottom:0;border-radius:6px 0 0 0}
+.empty::after{right:-1px;bottom:-1px;border-left:0;border-top:0;border-radius:0 0 6px 0}
+.empty .ic{
+  width:50px;height:50px;border-radius:50%;display:grid;place-items:center;
+  border:1px solid rgba(120,170,220,.28);color:#5e778f;background:rgba(14,26,40,.7);
+}
+.empty .ic svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.4;
+  stroke-linecap:round;stroke-linejoin:round}
+.empty h3{font-size:16px;font-weight:500;color:#cfe0f0;letter-spacing:.03em}
+.empty p{font-size:13px;color:#5e778f;max-width:340px;text-align:center;line-height:1.95}
+.empty .back{
+  margin-top:6px;font-size:12.5px;color:#8fd8ff;padding:6px 16px;border-radius:3px;
+  border:1px solid rgba(56,189,248,.32);background:rgba(56,189,248,.08);transition:all .16s;
+}
+.empty .back:hover{background:rgba(56,189,248,.18);border-color:var(--cy)}
+
+/* 顶部加载条 */
+.loadbar{
+  position:fixed;left:0;top:0;height:2px;width:0;z-index:200;
+  background:linear-gradient(90deg,transparent,#38bdf8,#8fd8ff);
+  box-shadow:0 0 12px rgba(56,189,248,.7);opacity:0;transition:opacity .2s;
+}
+.loadbar.on{opacity:1;animation:lb 1.4s ease-out forwards}
+@keyframes lb{0%{width:0}60%{width:72%}100%{width:100%}}
+
+@media (max-height:820px){
+  .card{min-height:0}
+  .card-l{padding:34px 42px 30px}
+  .cl-mid{padding:14px 0}
+  .card-r{padding:38px 42px 34px}
+  .cl-brand{margin-bottom:26px}
+  .cl-h{font-size:27px}
+  .cl-p{margin-top:12px}
+  .cl-tags{margin-top:18px}
+  .cl-foot{padding-top:20px}
+  .cl-cr{bottom:22px}
+  .fld{margin-top:18px}
+  .fld input,.sel-btn{height:44px}
+  .btn-in{margin-top:20px;height:46px}
+  .cr-stat{margin-top:20px;padding-top:14px}
+  .cr-foot{margin-top:8px}
+}
+
+@media (max-width:900px){
+  .card{grid-template-columns:1fr;width:min(100%,460px)}
+  .card-l{padding:26px 30px 20px;border-right:0;border-bottom:1px solid rgba(126,170,220,.09)}
+  .cl-h,.cl-p,.cl-tags,.cl-foot{display:none}
+  .cl-brand{margin-bottom:0}
+  .card-r{padding:26px 30px 28px}
+}
+</style>
+</head>
+<body>
+
+<div class="loadbar" id="loadbar"></div>
+
+<!-- ══════════ 登录 ══════════ -->
+<div id="gate">
+  <div class="stars s1"></div>
+  <div class="stars s2"></div>
+
+  <div class="card">
+
+    <div class="card-l">
+      <div class="cl-brand">
+        <span class="cl-mk">A</span>
+        <div><b>AMZ 运营中台</b><i>OPS CONSOLE</i></div>
+      </div>
+
+      <div class="cl-mid">
+      <h1 class="cl-h">把当日的账，<br><em>当天</em>算清。</h1>
+      <p class="cl-p">销量进度 · 账号健康 · 风险处置三层下钻，父 ASIN 与子 ASIN 双粒度。</p>
+
+      <div class="cl-tags">
+        <span class="s1"><svg viewBox="0 0 24 24"><path d="M12 13l4-4"/><circle cx="12" cy="13" r="8"/><path d="M12 21v-1M4.5 17.5l.8-.8M19.5 17.5l-.8-.8"/></svg>实时监测</span>
+        <span class="s2"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5.5c0 4.4-3 8-7 9.5-4-1.5-7-5.1-7-9.5V6z"/><path d="M9 12l2 2 4-4"/></svg>账号健康</span>
+        <span class="s3"><svg viewBox="0 0 24 24"><path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0l-7-7A2 2 0 0 1 3 12.2V5a2 2 0 0 1 2-2h7.2a2 2 0 0 1 1.4.6l7 7a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.2"/></svg>风险处置</span>
+      </div>
+
+      <div class="cl-foot">
+        <p class="cl-q">「从数据监控到经营决策，让每一次看数都产生业务价值。」</p>
+      </div>
+      </div>
+
+      <div class="cl-cr">v1.5.0 · 2026.12　© AMZ OPS CONSOLE</div>
+    </div>
+
+    <form class="card-r" id="loginForm" autocomplete="off">
+      <div class="cr-h">登录</div>
+      <div class="cr-s">内部系统 · 账号由管理员统一分配 · 登录后自动全屏</div>
+
+      <div class="fld">
+        <label>账户 / ACCOUNT</label>
+        <div class="sel" id="selUser">
+          <button type="button" class="sel-btn" id="selBtn">
+            <b id="selName">admin</b><i id="selRole">管理员 · 全站点</i>
+            <svg class="sel-ar" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="sel-list" id="selList">
+            <div class="sel-opt on" data-acc="admin"><b>admin</b><i>管理员 · 全站点 · 8 项</i><u>默认</u></div>
+            <div class="sel-opt" data-acc="operator"><b>operator</b><i>运营专员 · US 站 · 7 项</i></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="fld" id="fldPwd">
+        <label>密码 / PASSWORD</label>
+        <div class="pwd">
+          <input id="inPwd" type="password" value="123456" placeholder="请输入密码">
+          <button type="button" class="eye" id="btnEye" title="显示密码">
+            <svg viewBox="0 0 24 24"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="cr-row">
+        <div class="chk on" id="chkRemember"><span class="bx"></span>记住这台设备</div>
+        <span class="link-s" id="lnkForget">忘记密码？</span>
+      </div>
+
+      <div class="cr-err" id="alert"></div>
+
+      <button class="btn-in" id="btnIn" type="submit">
+        <span class="lbl">登 录</span>
+        <span class="spin"><i></i></span>
+      </button>
+
+      <div class="cr-stat">
+        <span><i class="dot"></i>生产环境</span>
+        <span>SP-API 已连接</span>
+        <span>US 站 · PDT</span>
+      </div>
+
+      <div class="cr-foot">前端校验，仅用于展示后台结构，不构成访问控制</div>
+    </form>
+
+  </div>
+</div>
+
+<!-- ══════════ 主框架 ══════════ -->
+<div id="app">
+  <aside class="side">
+    <div class="side-top">
+      <span class="mk">A</span>
+      <div class="nm">AMZ<i>OPS CONSOLE</i></div>
+    </div>
+    <nav class="menu" id="menu"></nav>
+    <div class="side-foot">
+      <div class="av" id="avA">程</div>
+      <div class="who"><b id="wName">—</b><i id="wRole">—</i></div>
+      <button class="out" id="btnOut" title="退出登录">
+        <svg viewBox="0 0 24 24"><path d="M15 17l5-5-5-5M20 12H9M12 20H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h6"/></svg>
+      </button>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <button class="tb-fold" id="btnFold" title="折叠侧栏">
+        <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h16"/></svg>
+      </button>
+      <div class="crumb"><i>运营中心</i><span>/</span><b id="crumbNow">当日监测</b><span class="tb-env" id="envTag">生产 · US 站</span></div>
+      <div class="tb-filters" id="tbFilters"></div>
+      <div class="tb-r">
+        <span class="tb-time" id="tbTime">—</span>
+        <button class="tb-ic" title="消息"><svg viewBox="0 0 24 24"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg><span class="dot"></span></button>
+        <button class="tb-ic" title="帮助"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.2 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4"/><path d="M12 17h.01"/></svg></button>
+        <button class="tb-ic" id="btnFs" title="单独打开看板"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+        <div class="tb-user"><div class="av" id="avB">程</div><span class="nn" id="uName">—</span></div>
+      </div>
+    </header>
+
+    <div class="content">
+      <div class="frame" id="frame">
+        <iframe id="board" title="当日监测大屏"></iframe>
+      </div>
+      <div class="empty" id="empty">
+        <div class="ic"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 20V10"/></svg></div>
+        <h3 id="emptyT">模块未接入</h3>
+        <p id="emptyP">这个入口在当前演示版本里只有导航位置，没有对应页面。<br>真实项目里它接的是同一个数据源，只是口径和粒度不同。</p>
+        <button class="back" id="btnBack">回到当日监测</button>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+'use strict';
+/* ════════════════════════════════════════════════════════════════
+   AMZ 运营中台 · ERP 外壳
+   ⚠️ 这里的登录是前端校验（账号密码明文在下面），只能证明「后台长什么样」，
+      不构成任何访问控制。要真安全必须服务端签发 session + 接口鉴权。
+   ════════════════════════════════════════════════════════════════ */
+
+const $ = id => document.getElementById(id);
+
+/* 🔴 演示账号：admin / 123456。名字与角色一律用岗位名，不写真实姓名。
+   lvl 只控制侧栏菜单项可见性（运营专员看不到「数据质量」），不是权限系统。 */
+const USERS = {
+  admin:    { pwd:'123456', name:'系统管理员', role:'管理员 · 全站点', tag:'管', site:'生产 · 全站点', lvl:2 },
+  operator: { pwd:'123456', name:'运营 A',     role:'运营专员 · US 站', tag:'运', site:'生产 · US 站', lvl:1 },
+};
+const KEY = 'ops_session_v2';
+
+/* ── 图标 ── */
+const IC = {
+  gauge:'<path d="M12 13l4-4"/><circle cx="12" cy="13" r="8"/><path d="M12 21v-1M4.5 17.5l.8-.8M19.5 17.5l-.8-.8"/>',
+  grid:'<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+  box:'<path d="M3.3 7.6L12 3l8.7 4.6v8.8L12 21l-8.7-4.6z"/><path d="M12 12v9M3.3 7.6L12 12l8.7-4.4"/>',
+  globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18 15 15 0 0 1 0-18"/>',
+  arrow:'<path d="M4 17l6-6 4 3 6-8"/><path d="M14 6h6v6"/>',
+  tag:'<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0l-7-7A2 2 0 0 1 3 12.2V5a2 2 0 0 1 2-2h7.2a2 2 0 0 1 1.4.6l7 7a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.2"/>',
+  doc:'<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
+  check:'<path d="M12 3l7 3v5.5c0 4.4-3 8-7 9.5-4-1.5-7-5.1-7-9.5V6z"/><path d="M9 12l2 2 4-4"/>',
+  sku:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h5v11M8 13h13"/>',
+};
+
+const MENU = [
+  { g:'概览', items:[
+    { k:'monitor', t:'当日监测', ic:'gauge', live:true },
+    { k:'board',   t:'经营看板', ic:'grid' },
+  ]},
+  { g:'运营', items:[
+    { k:'amz',     t:'亚马逊 · US', ic:'box' },
+    { k:'product', t:'产品详情',    ic:'sku' },
+    { k:'site',    t:'独立站',      ic:'globe' },
+  ]},
+  { g:'增长', items:[
+    { k:'ads', t:'广告投放', ic:'arrow' },
+    { k:'kw',  t:'关键词库', ic:'tag' },
+  ]},
+  { g:'数据', items:[
+    { k:'report', t:'日报中心', ic:'doc' },
+    { k:'dq',     t:'数据质量', ic:'check', lvl:2 },
+  ]},
+];
+
+/* ══════════ 登录 ══════════ */
+let cur = null;      // 当前登录用户
+let pick = 'admin';  // 下拉当前选中（= 当前要登录的账号）
+
+function readSession() {
+  try { return JSON.parse(localStorage.getItem(KEY) || 'null'); }
+  catch (e) { return null; }
+}
+function writeSession(u) {
+  try { localStorage.setItem(KEY, JSON.stringify({ email:u, t:Date.now() })); } catch (e) {}
+}
+function clearSession() {
+  try { localStorage.removeItem(KEY); } catch (e) {}
+}
+
+/* 下拉选账号 → 立刻把该账号的密码填进去。
+   默认就填好，打开页面不用输任何东西，点登录即进。 */
+const selEl = $('selUser'), selList = $('selList');
+
+function pickAcc(acc) {
+  const u = USERS[acc];
+  if (!u) return;
+  pick = acc;
+  $('selName').textContent = acc;
+  $('selRole').textContent = u.role;
+  selList.querySelectorAll('.sel-opt').forEach(o =>
+    o.classList.toggle('on', o.dataset.acc === acc));
+  $('inPwd').value = u.pwd;
+  $('fldPwd').classList.remove('bad');
+  $('alert').classList.remove('on');
+}
+
+$('selBtn').onclick = e => {
+  e.stopPropagation();
+  selEl.classList.toggle('open');
+};
+selList.onclick = e => {
+  const o = e.target.closest('.sel-opt');
+  if (!o) return;
+  pickAcc(o.dataset.acc);
+  selEl.classList.remove('open');
+  $('btnIn').focus();
+};
+document.addEventListener('click', e => {
+  if (!selEl.contains(e.target)) selEl.classList.remove('open');
+});
+addEventListener('keydown', e => {
+  if (e.key === 'Escape') selEl.classList.remove('open');
+});
+
+/* 密码眼睛 */
+$('btnEye').onclick = () => {
+  const i = $('inPwd'), show = i.type === 'password';
+  i.type = show ? 'text' : 'password';
+  $('btnEye').classList.toggle('on', show);
+  i.focus();
+};
+
+/* 记住设备 */
+let remember = true;
+$('chkRemember').onclick = () => {
+  remember = !remember;
+  $('chkRemember').classList.toggle('on', remember);
+};
+
+/* 忘记密码：没有后端，给一句实话，别做一个假的找回流程 */
+$('lnkForget').onclick = () => {
+  const al = $('alert');
+  al.textContent = '演示环境没有找回流程 —— 点上方账户重新选一次，密码会自动填入。';
+  al.classList.add('on');
+  clearTimeout(al._t);
+  al._t = setTimeout(() => al.classList.remove('on'), 3600);
+};
+
+$('loginForm').onsubmit = e => {
+  e.preventDefault();
+  const u = USERS[pick], pwd = $('inPwd').value;
+  const btn = $('btnIn'), al = $('alert');
+
+  $('fldPwd').classList.remove('bad');
+  al.classList.remove('on');
+
+  if (pwd !== u.pwd) {
+    $('fldPwd').classList.add('bad');
+    al.textContent = '密码不正确。点上方账户重新选一次即可自动填入。';
+    al.classList.add('on');
+    return;
+  }
+
+  /* 登录成功瞬间仍在用户手势里 —— 这是浏览器允许请求全屏的唯一时机。
+     放进 setTimeout(780ms) 之后手势已过期，会被拒。
+
+     两种宿主分开处理：
+     - 独立打开 → 自己请求原生全屏。
+     - 嵌在 iframe 里（作品集首页那块）→ 跨 frame 的 user activation 不传递，
+       自己请求必然被拒，所以发消息让父页面把机框铺满视口。 */
+  const goFull = () => {
+    try {
+      const el = document.documentElement;
+      const rq = el.requestFullscreen || el.webkitRequestFullscreen;
+      if (rq) { const p = rq.call(el); if (p && p.catch) p.catch(() => {}); }
+    } catch (err) {}
+  };
+  if (window.self !== window.top) {
+    try { parent.postMessage('amz:login', '*'); } catch (err) {}
+  } else {
+    goFull();
+  }
+
+  btn.classList.add('busy');
+  btn.disabled = true;
+  $('loadbar').classList.add('on');
+
+  setTimeout(() => {
+    if (remember) writeSession(pick);
+    enter(pick);
+    btn.classList.remove('busy');
+    btn.disabled = false;
+    $('loadbar').classList.remove('on');
+  }, 780);
+};
+
+/* ══════════ 进入主框架 ══════════ */
+function enter(email) {
+  cur = { email, ...USERS[email] };
+  const g = $('gate');
+  g.classList.add('out');
+  setTimeout(() => { g.style.display = 'none'; }, 440);
+
+  $('app').classList.add('on');
+  $('avA').textContent = cur.tag;
+  $('avB').textContent = cur.tag;
+  $('wName').textContent = cur.name;
+  $('wRole').textContent = cur.role;
+  $('uName').textContent = cur.name;
+  $('envTag').textContent = cur.site;
+
+  buildMenu();
+  go('monitor');
+  tickTime();
+  document.title = 'AMZ 运营中台 · 当日监测';
+}
+
+/* ── 菜单 ── */
+function buildMenu() {
+  $('menu').innerHTML = MENU.map(g => {
+    const items = g.items.filter(it => !it.lvl || it.lvl <= cur.lvl);
+    if (!items.length) return '';
+    return `<div class="mgrp">
+      <div class="mgrp-t">${g.g}</div>
+      ${items.map(it => `
+        <button class="mi" data-k="${it.k}" data-t="${it.t}">
+          <svg viewBox="0 0 24 24">${IC[it.ic]}</svg>
+          <span class="tx">${it.t}</span>
+          ${it.live ? '<span class="tag">LIVE</span>' : ''}
+        </button>`).join('')}
+    </div>`;
+  }).join('');
+
+  $('menu').onclick = e => {
+    const b = e.target.closest('.mi');
+    if (b) go(b.dataset.k);
+  };
+}
+
+/* 菜单 key → 实际页面文件。9 个入口全部接上了。 */
+const PAGES = {
+  monitor: 'index.html',
+  board:   'board.html',
+  amz:     'amz.html',
+  product: 'product.html',
+  site:    'site.html',
+  ads:     'ads.html',
+  kw:      'kw.html',
+  report:  'report.html',
+  dq:      'dq.html',
+};
+
+let curKey = 'monitor';
+function go(k) {
+  curKey = k;
+  const item = MENU.flatMap(g => g.items).find(i => i.k === k);
+  const title = item ? item.t : '当日监测';
+
+  document.querySelectorAll('.mi').forEach(b => b.classList.toggle('on', b.dataset.k === k));
+  $('crumbNow').textContent = title;
+
+  const src = PAGES[k];
+  if (src) {
+    // 🔴 不能写 display:'block' —— .frame 是 flex 容器（标题条 + iframe 纵向排），
+    // 内联 block 会把它压回块级，iframe 掉成默认 150px 高，看板缩成一小块。
+    $('frame').style.display = '';
+    $('empty').classList.remove('on');
+    if (!dateTouched && DEF_DATE[k] && FSEL.date !== DEF_DATE[k]) {
+      FSEL.date = DEF_DATE[k];
+      paintFilters();          // 顶栏按钮文字跟着变，不然这边按 30 天算、那边还亮「今天」
+    }
+    const f = $('board');
+    // 比较 attr 而不是 .src：.src 会被解析成绝对地址，永远对不上
+    if (f.getAttribute('src') !== src) {
+      $('loadbar').classList.add('on');
+      f.setAttribute('src', src);
+      f.onload = () => {
+        setTimeout(() => $('loadbar').classList.remove('on'), 300);
+        pushFilter();          // 新页面接手当前口径
+      };
+    }
+    document.title = 'AMZ 运营中台 · ' + title;
+  } else {
+    $('frame').style.display = 'none';
+    $('empty').classList.add('on');
+    $('emptyT').textContent = title + ' · 未接入';
+    $('emptyP').innerHTML = '这个入口在当前演示版本里没有对应页面。';
+  }
+}
+
+$('btnBack').onclick = () => go('monitor');
+
+/* 「全屏查看」= 单独打开看板本体，面试演示时要能脱离后台壳讲这一块 */
+$('btnFs').onclick = () => window.open(PAGES[curKey] || 'index.html', '_blank');
+
+/* ── 折叠 ── */
+$('btnFold').onclick = () => {
+  $('app').classList.toggle('fold');
+  // 不用手动派发 resize：iframe 自身尺寸变化时，它内部的 window 会原生触发 resize，
+  // 看板的 fit() 自己会重算 scale。
+};
+
+/* ── 退出 ── */
+$('btnOut').onclick = () => {
+  clearSession();
+  $('app').classList.remove('on');
+  const g = $('gate');
+  g.style.display = '';
+  requestAnimationFrame(() => g.classList.remove('out'));
+  pickAcc('admin');            // 回到默认账号 + 自动填密码，不用重敲
+  selEl.classList.remove('open');
+  document.title = 'AMZ 运营中台 · 登录';
+};
+
+/* ═══════════ 顶栏粒度筛选（站点 / 店铺 / 产品 / 日期） ═══════════
+   这一版只做「按钮联动」：下拉单选 → 顶栏点亮 → 上下文条出现 → 看板重载反馈。
+   🔴 没有按粒度切数据 —— 看板是演示数据集，只有一套数，界面上不假装切开了。
+      真接数时只需要替换 applyFilters() 里的取数，UI 一行不用动。 */
+/* 店铺归属站点 —— 级联联动全靠这张表：选站点 → 店铺跟着收窄；选店铺 → 站点反推 */
+const STORE = ['AMZ-US-01', 'AMZ-US-02', 'AMZ-UK-01'];
+const STORE_SITE = { 'AMZ-US-01': 'US 站', 'AMZ-US-02': 'US 站', 'AMZ-UK-01': 'UK 站' };
+
+/* 每个模块自己的默认时间口径。经营总览是月度页，切过去时顶栏该显示「近 30 天」；
+   用户一旦手动改过日期（dateTouched），切页就不再覆盖他的选择。 */
+const DEF_DATE = {
+  monitor:'今天', board:'近 30 天', amz:'今天', product:'近 30 天',
+  site:'近 30 天', ads:'近 30 天', kw:'近 30 天', report:'近 30 天', dq:'近 30 天'
+};
+let dateTouched = false;
+
+const FLTS = [
+  { k:'site',    lab:'站点', def:'全站点',   opts:['全站点', 'US 站', 'UK 站', 'DE 站', 'JP 站', 'CA 站'] },
+  { k:'store',   lab:'店铺', def:'全部店铺',
+    opts: () => ['全部店铺'].concat(
+      STORE.filter(s => FSEL.site === '全站点' || STORE_SITE[s] === FSEL.site)) },
+  { k:'product', lab:'产品', def:'全部产品', opts:['全部产品', '浴室置物架', '厨房收纳架', '衣柜分隔盒', '桌面收纳', '户外折叠桌'] },
+  { k:'date',    lab:'日期', def:'今天',     opts:['今天', '近 7 天', '近 30 天', '本月', '上月'] }
+];
+const colsOf = f => (typeof f.opts === 'function' ? f.opts() : f.opts);
+const AR = '<svg class="ar" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>';
+const FSEL = {};
+let fOpen = null;
+
+function closePop() {
+  if (fOpen) fOpen.classList.remove('open');
+  fOpen = null;
+}
+
+/* 选项集合会随上级变化（店铺），所以每次展开时重画，不能在初始化时写死 */
+function fillPop(el) {
+  const f = FLTS.find(x => x.k === el.dataset.k);
+  const pop = el.querySelector('.flt-pop');
+  pop.innerHTML = colsOf(f).map(o =>
+    '<div class="flt-opt" data-v="' + o + '">' + o + '</div>').join('');
+  pop.querySelectorAll('.flt-opt').forEach(o => {
+    o.onclick = e => {
+      e.stopPropagation();
+      FSEL[f.k] = o.dataset.v;
+      if (f.k === 'date') dateTouched = true;
+      cascade(f.k);
+      closePop();
+      paintFilters();
+      applyFilters();
+    };
+  });
+}
+
+/* 级联：站点决定店铺范围；店铺一旦选定，站点反推为该店铺所属站点。
+   站点切走后若当前店铺不再属于该站，店铺自动回落到「全部店铺」——
+   否则会留下「UK 站 + AMZ-US-01」这种自相矛盾的组合。 */
+function cascade(changed) {
+  if (changed === 'site') {
+    if (FSEL.store !== '全部店铺' && colsOf(FLTS[1]).indexOf(FSEL.store) < 0) {
+      FSEL.store = '全部店铺';
+    }
+  } else if (changed === 'store' && FSEL.store !== '全部店铺') {
+    FSEL.site = STORE_SITE[FSEL.store];
+  }
+}
+
+function buildFilters() {
+  FLTS.forEach(f => { FSEL[f.k] = f.def; });
+
+  $('tbFilters').innerHTML = FLTS.map(f =>
+    '<div class="flt" data-k="' + f.k + '">' +
+      '<button class="flt-btn" type="button"><i>' + f.lab + '</i><b></b>' + AR + '</button>' +
+      '<div class="flt-pop"></div>' +
+    '</div>').join('') +
+    '<button class="flt-clear" id="fltClear" type="button">清空</button>';
+
+  document.querySelectorAll('.flt').forEach(el => {
+    el.querySelector('.flt-btn').onclick = e => {
+      e.stopPropagation();
+      const willOpen = fOpen !== el;   // 点自己 = 收起，点别人 = 换成别人
+      closePop();
+      if (willOpen) { fillPop(el); el.classList.add('open'); fOpen = el; paintFilters(); }
+    };
+  });
+
+  $('fltClear').onclick = e => {
+    e.stopPropagation();
+    FLTS.forEach(f => { FSEL[f.k] = f.def; });
+    dateTouched = false;
+    closePop();
+    paintFilters();
+    applyFilters();
+  };
+
+  paintFilters();
+}
+
+function paintFilters() {
+  document.querySelectorAll('.flt').forEach(el => {
+    const k = el.dataset.k, f = FLTS.find(x => x.k === k), v = FSEL[k];
+    el.querySelector('.flt-btn b').textContent = v;
+    el.classList.toggle('on', v !== f.def);
+    el.querySelectorAll('.flt-opt').forEach(o => o.classList.toggle('on', o.dataset.v === v));
+  });
+
+  const active = FLTS.filter(f => FSEL[f.k] !== f.def);
+  $('fltClear').classList.toggle('on', active.length > 0);
+  /* 顶栏四个按钮本身已经显示当前值，不再往别处复制一份摘要 —— 
+     原来那条 frame-bar 上的 chips 也是重复信息，随标题条一起删了 */
+}
+
+/* 把当前筛选推给 iframe。切页（iframe 换了 src）后必须再推一次 ——
+   否则新页面不知道自己该按什么口径算，筛选看着还在、数字却是默认的。 */
+function pushFilter() {
+  const fr = $('board');
+  if (!fr || !fr.contentWindow) return;
+  try { fr.contentWindow.postMessage({ type: 'amz:filter', sel: { ...FSEL } }, '*'); } catch (err) {}
+}
+
+function applyFilters() {
+  const lb = $('loadbar');
+  if (lb) { lb.classList.add('on'); setTimeout(() => lb.classList.remove('on'), 520); }
+  pushFilter();
+}
+
+/* 看板加载完会主动发 amz:ask 要一次当前口径 */
+window.addEventListener('message', e => {
+  if (e.data && e.data.type === 'amz:ask') pushFilter();
+});
+
+document.addEventListener('click', closePop);
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closePop(); });
+buildFilters();
+
+/* ── 顶栏时钟 ── */
+function tickTime() {
+  const p = n => String(n).padStart(2, '0');
+  const paint = () => {
+    const d = new Date();
+    $('tbTime').textContent = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  };
+  paint();
+  setInterval(paint, 30000);
+}
+
+/* ── 启动：先填好默认凭据，再判断有没有会话 ── */
+(function boot() {
+  pickAcc('admin');
+  const s = readSession();
+  if (s && USERS[s.email]) {
+    $('gate').style.display = 'none';
+    enter(s.email);
+    document.title = 'AMZ 运营中台 · 当日监测';
+  }
+})();
+</script>
+</body>
+</html>

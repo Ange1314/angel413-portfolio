@@ -1,0 +1,1297 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>地方 · 地表方位</title>
+<!-- 网页图标：向导圆点（蓝底 + 加粗的白「北」，无白描边）；启动时再由脚本按当前主题重画一遍 -->
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2064%2064'%3E%3Ccircle%20cx='32'%20cy='32'%20r='32'%20fill='%230071ff'/%3E%3Ctext%20x='32'%20y='34'%20font-family='PingFang%20SC,Microsoft%20YaHei,sans-serif'%20font-size='38'%20font-weight='700'%20fill='%23ffffff'%20text-anchor='middle'%20dominant-baseline='middle'%3E%E5%8C%97%3C/text%3E%3C/svg%3E">
+<style>
+  :root{
+    --bg:#eef0f5; --panel:rgba(255,255,255,.55); --panel-brd:rgba(255,255,255,.75);
+    --text:#1b1b1f; --text-dim:#5b5b66; --accent:#0071ff;
+    /* 暂停按钮「高亮」态：**低纯度（低饱和）的浅蓝**，不是纯蓝也不是灰 */
+    --pause-bg:#538ef5; --pause-fg:#ffffff;   /* HSV: H218 S66% V96% */
+    --shadow:0 8px 30px rgba(16,24,40,.14); --tb-h:26px;
+  }
+  html.dark{
+    --bg:#0e1116; --panel:rgba(30,34,44,.55); --panel-brd:rgba(255,255,255,.14);
+    --text:#f2f4f8; --text-dim:#9aa1ae; --accent:#0a84ff;
+    --pause-bg:#274373; --pause-fg:#eaf1ff;   /* 同色相 H218、同为 S66%，明度压到 V45% */
+    --shadow:0 8px 30px rgba(0,0,0,.45);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);
+    font-family:-apple-system,"SF Pro Text","PingFang SC","Microsoft YaHei",sans-serif;
+    color:var(--text);-webkit-font-smoothing:antialiased;
+    /* 长按不再跳出「复制 / 选择」气泡：整页禁选中 + 禁 iOS 的长按弹层 */
+    -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
+    -webkit-tap-highlight-color:transparent;
+  }
+  /* 输入框要能正常选词，除外 */
+  input[type=text],textarea{-webkit-user-select:text;user-select:text}
+  #cv{display:block;position:fixed;inset:0;cursor:pointer;touch-action:none;
+    -webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+
+  /* ── 顶部栏 ── */
+  #btnReset{
+    position:fixed;top:calc(10px + env(safe-area-inset-top));left:10px;z-index:20;
+    height:var(--tb-h);padding:0 11px;border-radius:10px;font-size:10px;font-family:inherit;cursor:pointer;
+    color:var(--text-dim);background:var(--panel);border:1px solid var(--panel-brd);
+    backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%);
+    box-shadow:var(--shadow);transition:color .2s,background .2s;
+  }
+  #btnReset:hover{color:var(--text)}
+  #btnReset:active{transform:translateY(1px)}
+  #topbar{
+    position:fixed;top:calc(10px + env(safe-area-inset-top));right:10px;z-index:20;
+    display:flex;gap:6px;align-items:center;
+  }
+  .tb-wrap{position:relative}
+  .tb-btn{
+    height:var(--tb-h);padding:0 11px;border-radius:10px;font-size:10px;font-family:inherit;cursor:pointer;
+    color:var(--text-dim);background:var(--panel);border:1px solid var(--panel-brd);
+    backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%);
+    box-shadow:var(--shadow);transition:color .2s,background .2s;
+  }
+  .tb-btn:hover{color:var(--text)}
+  .tb-btn.on{color:#fff;background:var(--accent);border-color:transparent}
+  /* 暂停 / 继续（与天时同款：圆形图标按钮，暂停时高亮）
+     地方没有时间流逝 ⟹ 语义是「暂停 / 继续跟随手机方向」 */
+  #pause{
+    width:var(--tb-h);height:var(--tb-h);flex:0 0 auto;display:flex;align-items:center;justify-content:center;
+    border-radius:50%;font-size:13px;line-height:1;cursor:pointer;
+    background:var(--panel);border:1px solid var(--panel-brd);backdrop-filter:blur(20px) saturate(180%);
+    -webkit-backdrop-filter:blur(20px) saturate(180%);box-shadow:var(--shadow);
+    color:var(--text-dim);transition:color .2s,background .2s,border-color .2s;
+  }
+  #pause:hover{color:var(--text)}
+  /* 高亮 = 手动模式（朝向停住）：浅灰偏蓝底 + 深色图标，和旁边的玻璃区分开 */
+  #pause.on{color:var(--pause-fg);background:var(--pause-bg);border-color:transparent}
+  #pause.on:hover{color:var(--pause-fg)}
+  #pause svg{display:block}
+  .tb-pop{
+    position:absolute;top:30px;right:0;padding:8px;border-radius:11px;display:none;
+    background:var(--panel);border:1px solid var(--panel-brd);
+    backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);
+    box-shadow:var(--shadow);
+  }
+  .tb-pop.on{display:block}
+  /* ↓ 主题弹窗：与天时**逐条一致**（分段按钮 + 背景设置区） */
+  .tb-seg{display:flex;gap:6px}
+  .tb-seg button{
+    flex:1;height:28px;border-radius:9px;font-size:12px;font-family:inherit;cursor:pointer;
+    color:var(--text-dim);background:transparent;border:1px solid var(--panel-brd);transition:all .2s;
+  }
+  .tb-seg button.on{color:#fff;background:var(--accent);border-color:transparent}
+  .tb-h{font-size:11px;color:var(--text-dim);margin:12px 0 6px;display:flex;justify-content:space-between;align-items:center}
+  .tb-h a{color:var(--accent);cursor:pointer;text-decoration:none}
+  .tb-pop input[type=text]{
+    width:100%;height:28px;padding:0 9px;border-radius:9px;font-size:11px;font-family:inherit;
+    color:var(--text);background:rgba(127,127,127,.10);border:1px solid var(--panel-brd);outline:none;
+  }
+  .tb-pop input[type=text]:focus{border-color:var(--accent)}
+  .tb-row{display:flex;align-items:center;gap:8px;margin-top:7px}
+  /* ⚠ 只给**弹层内部**的按钮（小一号灰底）；写成裸 .tb-btn 会覆盖顶栏那套玻璃外观 */
+  .tb-pop .tb-btn{
+    height:26px;padding:0 10px;border-radius:9px;font-size:11px;
+    background:rgba(127,127,127,.12);border:1px solid var(--panel-brd);color:var(--text);
+  }
+  .tb-pop .tb-btn:hover{background:rgba(127,127,127,.20)}
+  .tb-btn.drag{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .tb-hint{font-size:10px;color:var(--text-dim)}
+  .tb-tip{font-size:11px;color:var(--text-dim);margin-top:6px;min-height:14px;line-height:1.4}
+  .tb-tip.err{color:#ff6b6b}
+
+  /* ── 字段：环的显隐（与天时**同一套** UI）── */
+  #popFields{width:224px}          /* 6 列（向 / 象 各 6 环） */
+  #popTheme{width:224px}           /* 主题弹层同宽，容纳背景输入框 */
+  /* 与天时的「公历 / 农历 / 自定义字段」**同一套**：组名单独一行（小标签），格子在下 */
+  .fld-grp{margin-bottom:12px}
+  .fld-grp:last-child{margin-bottom:2px}
+  .fld-title{
+    font-size:11px;color:var(--text-dim);margin-bottom:6px;padding:2px 6px;border-radius:7px;
+    background:rgba(127,127,127,.12);display:inline-block;
+  }
+  .fld-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:2px}
+  .fld-cell{
+    position:relative;flex:1;display:flex;flex-direction:column;align-items:center;gap:5px;
+    padding:5px 0 5px;border-radius:8px;cursor:pointer;transition:background .15s;
+  }
+  .fld-cell:hover{background:rgba(127,127,127,.12)}
+  /* 标签**竖向排列**（与天时的自定义字段一致）：3~4 字也塞得进 30px 的窄列 */
+  .fld-cell span{
+    font-size:11px;color:var(--text-dim);line-height:1.15;text-align:center;
+    writing-mode:vertical-rl;text-orientation:upright;letter-spacing:1px;
+  }
+  .fld-cell.on span{color:var(--text)}
+  /* 体 / 用：右上角小角标（不占标签宽度） */
+  .fld-tag{
+    position:absolute;top:1px;right:1px;font-size:8px;line-height:1;
+    color:var(--text-dim);opacity:.7;font-style:normal;
+  }
+  /* 自定义字段组：标题行 = 标题 + 右侧「＋」新增入口（与天时一致） */
+  .fld-hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+  .fld-add{
+    width:20px;height:20px;padding:0;border-radius:50%;
+    border:1.5px solid rgba(127,127,127,.6);background:transparent;color:var(--text-dim);
+    font-size:14px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;
+    transition:border-color .15s,color .15s;
+  }
+  .fld-add:hover{border-color:var(--accent);color:var(--accent)}
+  .fld-add:disabled{opacity:.35;cursor:default}
+  /* 选框：圆点样式（外观自绘，仍是 checkbox 语义） */
+  .tb-pop input[type=checkbox]{
+    appearance:none;-webkit-appearance:none;margin:0;padding:0;
+    width:13px;height:13px;border-radius:50%;position:relative;cursor:pointer;
+    border:1.5px solid rgba(127,127,127,.75);background:transparent;
+    transition:border-color .15s,background .15s;
+  }
+  .tb-pop input[type=checkbox]:hover{border-color:var(--accent)}
+  .tb-pop input[type=checkbox]:checked{border-color:var(--accent)}
+  .tb-pop input[type=checkbox]:checked::after{
+    content:'';position:absolute;left:50%;top:50%;width:7px;height:7px;
+    margin:-3.5px 0 0 -3.5px;border-radius:50%;background:var(--accent);
+  }
+  /* 顶部中央：当前朝向读数（电脑无罗盘，用它代替设备读数） */
+  #readout{
+    position:fixed;top:calc(10px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:19;
+    height:var(--tb-h);display:flex;align-items:center;gap:8px;padding:0 12px;border-radius:10px;
+    font-size:11px;font-variant-numeric:tabular-nums;color:var(--text-dim);
+    background:var(--panel);border:1px solid var(--panel-brd);
+    backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%);
+    box-shadow:var(--shadow);pointer-events:none;white-space:nowrap;
+  }
+  #readout b{color:var(--text);font-weight:600}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<button id="btnReset" title="恢复默认（朝向 / 环厚 / 缩放 / 圆心）">复位</button>
+<div id="readout"><b>—</b></div>
+
+<div id="topbar">
+  <div id="pause" title="跟随手机方向（点一下暂停）">
+    <svg width="11" height="12" viewBox="0 0 11 12" aria-hidden="true"><rect x="1.6" y="1.4" width="2.6" height="9.2" rx="1.1" fill="currentColor"/><rect x="6.8" y="1.4" width="2.6" height="9.2" rx="1.1" fill="currentColor"/></svg>
+  </div>
+  <div class="tb-wrap">
+    <button class="tb-btn" id="btnFields">字段</button>
+    <div class="tb-pop" id="popFields"></div>
+  </div>
+  <div class="tb-wrap">
+    <button class="tb-btn" id="btnTheme">主题</button>
+    <div class="tb-pop" id="popTheme">
+      <div class="tb-seg">
+        <button data-theme="light" class="on">亮色</button>
+        <button data-theme="dark">暗色</button>
+      </div>
+      <div class="tb-h"><span>背景</span><a id="bgReset">恢复默认</a></div>
+      <input type="text" id="bgUrl" placeholder="图片 URL 或本地路径，回车应用">
+      <div class="tb-row">
+        <button class="tb-btn" id="bgPick">选择本地图片…</button>
+        <span class="tb-hint">或把文件拖到此处</span>
+      </div>
+      <input type="file" id="bgFile" accept="image/*" hidden>
+      <div class="tb-tip" id="bgTip">留空 = 使用渐变光斑背景<br>本地路径如 C:\图片\a.jpg 或 file:///C:/图片/a.jpg 均可</div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* =========================================================================
+   地方 · 地表方位轮盘
+   与「天时」同源的轮盘几何，但不含任何时间 / 农历逻辑：
+     · 环 = 方位体系（由内而外：
+         两仪 → 四象 → 八方 → 后天八卦 → 先天八卦 → 八象 → 阳宅九宫
+              → 十二地支 → 表盘方向 → 二十四山 → 方向度数）
+     · 无「此刻」⟹ 改为**朝向 hdg**（我面向哪）：整盘随之旋转
+     · 电脑无罗盘 ⟹ 北方小圆点 = 可拖动的朝向手柄；直接拖环也能转
+   ========================================================================= */
+
+var cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+var W = 0, H = 0, DPR = 1;
+
+/* ============ ① 主题 ============ */
+var THEMES = {
+  light:{
+    dark:false,
+    bgTop:'#f3f5f9', bgBot:'#e2e6ef',
+    blobs:[
+      {x:0.14,y:0.18,r:0.52,c:'rgba(74,144,255,.30)'},
+      {x:0.86,y:0.28,r:0.46,c:'rgba(160,107,255,.22)'},
+      {x:0.62,y:0.88,r:0.55,c:'rgba(52,199,214,.20)'},
+      {x:0.28,y:0.80,r:0.42,c:'rgba(255,184,107,.20)'}
+    ],
+    brickTop:'rgba(255,255,255,.62)', brickBot:'rgba(255,255,255,.34)',
+    brickBorder:'rgba(255,255,255,.85)',
+    text:'#1b1b1f', textDim:'rgba(27,27,31,.55)',
+    accent:'#0071ff', sep:'rgba(127,127,127,0)',
+    bgVeil:'rgba(255,255,255,.26)'    // 自定义背景之上的遮罩，保证环格与文字仍然可读（与天时同值）
+  },
+  dark:{
+    dark:true,
+    bgTop:'#151a22', bgBot:'#0a0d12',
+    blobs:[
+      {x:0.16,y:0.20,r:0.55,c:'rgba(10,132,255,.26)'},
+      {x:0.84,y:0.30,r:0.48,c:'rgba(150,90,255,.20)'},
+      {x:0.60,y:0.86,r:0.55,c:'rgba(40,200,220,.16)'},
+      {x:0.30,y:0.78,r:0.44,c:'rgba(255,170,80,.14)'}
+    ],
+    brickTop:'rgba(255,255,255,.13)', brickBot:'rgba(255,255,255,.06)',
+    brickBorder:'rgba(255,255,255,.20)',
+    text:'#f2f4f8', textDim:'rgba(242,244,248,.55)',
+    accent:'#0a84ff', sep:'rgba(127,127,127,0)',
+    bgVeil:'rgba(4,6,10,.44)'
+  }
+};
+var themeName = 'light', TH = THEMES.light;
+function setTheme(n){
+  themeName = n; TH = THEMES[n] || THEMES.light;
+/* UI 类名：主题可用 `ui` 指定**独立的 CSS 变量组**；
+     没指定时按 `dark` 回落（dark → html.dark，light → 无类名）。 */
+  document.documentElement.className = TH.ui || (TH.dark ? 'dark' : '');
+  var bs = document.querySelectorAll('#popTheme .tb-seg button');
+  for (var i = 0; i < bs.length; i++) bs[i].className = bs[i].dataset.theme === n ? 'on' : '';
+  buildBackground();
+  buildFavicon();          // 图标用当前主题的 accent，换主题要跟着换
+}
+
+/* ── 网页图标（favicon）：把画出来的向导圆点直接转成图标 ──
+   与 drawNorthDot 同源，但**图标版本刻意和网页内的不一样**（小图标尺寸太平地方喽那一套会糊）：
+     · 没有白描边（网页内的圆点仍有）；
+     · 「北」字加粗到 700（网页内仍是纤细的 300）。
+   这样 16×16 的标签页上「北」依然认得出 —— 不用再单独维护一张 png。 */
+function buildFavicon(){
+  try {
+    var S = 64, c = document.createElement('canvas');
+    c.width = S; c.height = S;
+    /* 圆直接撑满 64×64（rr = 半径 = 边长的一半，不再留边） */
+    var g = c.getContext('2d'), m = S / 2, rr = S / 2;
+    /* 圆点在屏幕上是 DOT_R 的半径 ⟹ 图标里放大到 rr，所有尺寸乘同一个 k，比例就一致 */
+    var k = rr / DOT_R;
+    g.beginPath(); g.arc(m, m, rr, 0, Math.PI * 2);
+    g.fillStyle = TH.accent; g.fill();
+    /* 图标这枚**不要白描边**（网页里的圆点照旧保留） */
+    g.font = '700 ' + (DOT_FONT_PX * k).toFixed(1) +   // 「北」加粗：小图标里笔画重一点才认得出
+             'px -apple-system,"SF Pro Text","PingFang SC","Microsoft YaHei",sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillStyle = '#fff';
+    g.fillText('北', m, m + DOT_TEXT_DY * k);   // 下移量同比例
+    var href = c.toDataURL('image/png');
+    var old = document.querySelectorAll('link[rel~="icon"]');
+    while (old.length) old[0].parentNode.removeChild(old[0]);
+    var l = document.createElement('link');
+    l.rel = 'icon'; l.type = 'image/png'; l.href = href;
+    document.head.appendChild(l);
+  } catch (e) {}
+}
+document.getElementById('btnTheme').addEventListener('click', function(){ togglePop('popTheme', this); });
+document.getElementById('popTheme').addEventListener('click', function(e){
+  var b = e.target.closest ? e.target.closest('button') : null;
+  if (b && b.dataset.theme) { setTheme(b.dataset.theme); saveCfg(); closePops(); }
+});
+
+/* ── 背景：与天时**同一套**交互（URL 输入 / 本地图片 / 拖拽 / 恢复默认）────────
+   自定义图按 cover 裁裁剪铺满，再盖一层主题的 bgVeil 遮罩，保证环格与文字仍可读。 */
+function normalizeImgUrl(u){
+  u = (u || '').trim();
+  if (!u) return u;
+  if (/^(https?:|data:|blob:|file:)/i.test(u)) return u;
+  if (/^[a-z]:[\\/]/i.test(u)) u = 'file:///' + u.replace(/\\/g, '/');   // C:\图片\a.jpg
+  else if (/^\//.test(u)) u = 'file://' + u;
+  var i = u.indexOf('?'), q = '';
+  if (i >= 0) { q = u.slice(i); u = u.slice(0, i); }
+  return u.replace(/["<>^`{|}]|[\s]/g, function(c){ return encodeURIComponent(c); }) + q;
+}
+var BG_PERSIST_LIMIT = 1.5 * 1024 * 1024;   // localStorage 约 5MB，超此大小不写入配置
+function setUserBg(url, persist){
+  bgUserUrl = (url || '').trim();
+  var tip = document.getElementById('bgTip');
+  if (!bgUserUrl) {
+    bgUser = null; invalidate();
+    tip.className = 'tb-tip'; tip.textContent = '留空 = 使用渐变光斑背景';
+    saveCfg(); return;
+  }
+  tip.className = 'tb-tip'; tip.textContent = '加载中…';
+  var src = normalizeImgUrl(bgUserUrl), im = new Image();
+  im.onload = function(){
+    bgUser = im;
+    invalidate();                                 // 背景图到位 ⟹ 重画
+    tip.textContent = im.naturalWidth + ' × ' + im.naturalHeight;
+    var inp = document.getElementById('bgUrl');
+    if (inp && document.activeElement !== inp) inp.value = bgUserUrl;
+    if (persist !== false) saveCfg();
+  };
+  im.onerror = function(){
+    tip.className = 'tb-tip err';
+    tip.textContent = (/^file:/i.test(src) && location.protocol !== 'file:')
+      ? '本地文件受浏览器限制，无法在 https 页面里直接加载；请用「选择本地图片…」'
+      : '加载失败，请检查地址';
+  };
+  im.src = src;
+}
+function pickBgFile(file){
+  if (!file) return;
+  var tip = document.getElementById('bgTip');
+  if (!/^image\//.test(file.type)) {
+    tip.className = 'tb-tip err'; tip.textContent = '不是图片文件：' + file.name;
+    return;
+  }
+  var fr = new FileReader();
+  fr.onload = function(){
+    var dataUrl = String(fr.result);
+    if (dataUrl.length > BG_PERSIST_LIMIT) {          // 太大：只在本会话生效，不入配置
+      setUserBg(URL.createObjectURL(file), false);
+      bgUserUrl = '';
+      tip.className = 'tb-tip';
+      tip.textContent = '已应用（' + (dataUrl.length / 1048576).toFixed(1) + 'MB 过大，刷新后不保留）';
+      return;
+    }
+    var inp = document.getElementById('bgUrl');
+    if (inp) inp.value = file.name;
+    setUserBg(dataUrl, true);
+  };
+  fr.onerror = function(){ tip.className = 'tb-tip err'; tip.textContent = '读取失败：' + file.name; };
+  fr.readAsDataURL(file);
+}
+document.getElementById('bgReset').addEventListener('click', function(){
+  document.getElementById('bgUrl').value = ''; setUserBg('');
+});
+document.getElementById('bgPick').addEventListener('click', function(){ document.getElementById('bgFile').click(); });
+document.getElementById('bgFile').addEventListener('change', function(){
+  pickBgFile(this.files && this.files[0]); this.value = '';
+});
+document.getElementById('bgUrl').addEventListener('keydown', function(e){
+  if (e.key === 'Enter') { setUserBg(this.value); this.blur(); }
+});
+/* 拖拽图片文件到主题面板 */
+(function(){
+  var pop = document.getElementById('popTheme'), btn = document.getElementById('bgPick');
+  ['dragenter','dragover'].forEach(function(ev){
+    pop.addEventListener(ev, function(e){ e.preventDefault(); btn.classList.add('drag'); });
+  });
+  ['dragleave','drop'].forEach(function(ev){
+    pop.addEventListener(ev, function(e){ e.preventDefault(); btn.classList.remove('drag'); });
+  });
+  pop.addEventListener('drop', function(e){
+    var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f) { pickBgFile(f); return; }
+    var u = e.dataTransfer && e.dataTransfer.getData && e.dataTransfer.getData('text/uri-list');
+    if (u) setUserBg(u.split(/\r?\n/)[0]);
+  });
+})();
+function togglePop(id, btn){
+  var p = document.getElementById(id), on = p.classList.contains('on');
+  closePops(); if (!on) p.classList.add('on');
+}
+function closePops(){
+  var ps = document.querySelectorAll('.tb-pop');
+  for (var i = 0; i < ps.length; i++) ps[i].classList.remove('on');
+}
+document.addEventListener('click', function(e){
+  if (e.target.closest && e.target.closest('.tb-wrap')) return;
+  closePops();
+});
+
+/* ============ ② 方位数据 ============ */
+/* 方位一律记成「距北的顺时针角度（度）」：北 0、东 90、南 180、西 270。
+   画布 y 轴向下 ⟹ 屏幕角 = orient + (d − hdg)·RAD，角度增大即顺时针。 */
+/* 两仪：上（阳 / 南）、下（阴 / 北）。
+   ⚠ 取传统图式「**上南下北**」—— 后天八卦图正是离（南）在上、坎（北）在下。
+     若要「上 = 屏幕上方（跟随读取点）」，把 LY_AT 改成跟随 D.orient 即可。 */
+var LIANGYI = ['上','下'],                           LY_AT = [180, 0];
+var SIXIANG = ['青龙','朱雀','白虎','玄武'],         SIXI_AT = [90,180,270,0];   // 天文四象（二十八宿四宫）
+/* 易学四象（两仪所生）：少阳(东·春) 老阳(南·夏) 少阴(西·秋) 老阴(北·冬)，与天文四象同角不同源 */
+var YX_SIXIANG = ['少阳','老阳','少阴','老阴'];
+var BA_AT   = [0,45,90,135,180,225,270,315];        // 八方 / 八卦 / 八象 / 九宫 共用：每 45°
+var BAFANG  = ['北','东北','东','东南','南','西南','西','西北'];
+var BAGUA   = ['坎','艮','震','巽','离','坤','兑','乾'];        // 文王后天：坎北 艮东北 震东 巽东南 离南 坤西南 兑西 乾西北
+/* 八卦之象（自然象）：坎水 艮山 震雷 巽风 离火 坤地 兑泽 乾天（与后天八卦同位） */
+var BAXIANG = ['水','山','雷','风','火','地','泽','天'];
+/* 后天八卦 **+** 八象**合并成一环**（2026-09-16）：坎水 艮山 震雷 巽风 离火 坤地 兑泽 乾天。
+   两者本来就同位同角（都用 BA_AT），分开只是各写一半；合成一格两字，更省半径也更易认。 */
+var BAGUA_XIANG = ['坎水','艮山','震雷','巽风','离火','坤地','兑泽','乾天'];
+/* 阳宅九宫（人伦）：坎中男 艮少男 震长男 巽长女 离中女 坤母 兑少女 乾父；**中宫不显示**
+   依《说卦传》/ 倪师阳宅：震长男、坎中男、艮少男；巽长女、离中女、兑少女。 */
+var JIUGONG = ['中男','少男','长男','长女','中女','母','少女','父'];
+/* 先天八卦（伏羲八卦·**为体**）：乾南 兑东南 离东 震东北 巽西南 坎西 艮西北 坤北
+   —— 与后天八卦（为用）**体用对照**，故两环刻意相邻。按 BA_AT 顺序（北起顺时针）：
+      北=坤 东北=震 东=离 东南=兑 南=乾 西南=巽 西=坎 西北=艮 */
+var XIANTIAN = ['坤','震','离','兑','乾','巽','坎','艮'];
+/* 十二地支：子起北，顺时针每 30°（子北 卯东 午南 酉西） */
+var DIZHI = ['子','丑','寅','卯','辰','巳','午','未','申','酉','戌','亥'];
+/* 二十四山（罗盘**正统刻度**，地盘正针）：八天干（戊己居中不用）+ 十二地支 + 四维卦，每 15°
+   子北起顺时针：子 癸 丑 艮 寅 甲 卯 乙 辰 巽 巳 丙 午 丁 未 坤 申 庚 酉 辛 戌 乾 亥 壬
+   ⟹ 四维卦正落在 45° 斜向（艮东北 巽东南 坤西南 乾西北），与后天八卦同位 */
+var SHANS = ['子','癸','丑','艮','寅','甲','卯','乙','辰','巽','巳','丙',
+             '午','丁','未','坤','申','庚','酉','辛','戌','乾','亥','壬'];
+var DEG_N   = 24;                                               // 度数环：24 格 × 15°
+
+function degLabel(i){ var d = i * (360 / DEG_N); return '' + (d % 360); }
+
+/* RINGS **由内而外**（0 = 最内的两仪），与需求描述顺序一致。
+   label = 字段菜单里的短名（4 字以内的窄列用）；cn = 全名；visible = 字段菜单勾选状态。 */
+/* cat = 字段菜单分组（'向' = 空间方位与刻度；'象' = 一切象与符号体系）
+   ty  = 体用（只标传统说得明确的：先天=体、后天=用、九宫与二十四山=用），其余留空 */
+var RINGS = [
+  { id:'liangyi', cn:'两仪',     label:'两仪',   cat:'向', ty:'',   N:2,     at:LY_AT,   text:LIANGYI,   dim:1.00, visible:true },
+  { id:'yixue4',  cn:'易学四象', label:'易四象', cat:'象', ty:'',   N:4,     at:SIXI_AT, text:YX_SIXIANG,dim:1.00, visible:true },
+  { id:'tianwen4',cn:'天文四象', label:'天四象', cat:'象', ty:'',   N:4,     at:SIXI_AT, text:SIXIANG,   dim:1.00, visible:true },
+  { id:'bafang',  cn:'八方',     label:'八方',   cat:'向', ty:'',   N:8,     at:BA_AT,   text:BAFANG,    dim:1.00, visible:true },
+  { id:'bagua',   cn:'后天八卦·象', label:'卦象', cat:'象', ty:'用', N:8,    at:BA_AT,   text:BAGUA_XIANG, dim:1.00, visible:true },
+  { id:'xiantian',cn:'先天八卦', label:'先天',   cat:'象', ty:'体', N:8,     at:BA_AT,   text:XIANTIAN,  dim:1.00, visible:true },
+  { id:'jiugong', cn:'阳宅九宫', label:'九宫',   cat:'象', ty:'用', N:8,     at:BA_AT,   text:JIUGONG,   dim:1.00, visible:true },
+  { id:'dizhi',   cn:'十二地支', label:'地支',   cat:'向', ty:'',   N:12,    at:null,    text:DIZHI,     dim:1.00, visible:true },
+  { id:'shan24',  cn:'二十四山', label:'廿四山', cat:'向', ty:'用', N:24,    at:null,    text:SHANS,     dim:1.00, visible:true },
+  { id:'deg',     cn:'度数',     label:'度数',   cat:'向', ty:'',   N:DEG_N, at:null,    text:null,      dim:0.92, visible:true }
+];
+var RING_GROUPS = ['向', '象'];   // 字段菜单的组顺序（第三组「自定义」单独渲染）
+/* 当前**参与铺盘**的环（字段菜单里未隐藏的）—— 顺序仍是由内而外 */
+function AR(){
+  var out = [], i;
+  for (i = 0; i < RINGS.length; i++) if (RINGS[i].visible !== false) out.push(RINGS[i]);
+  return out;
+}
+function visibleCount(){ return AR().length; }
+function ringAt(r, k){ return r.at ? r.at[k] : k * (360 / r.N); }
+function ringText(r, k){ return r.text ? r.text[k] : degLabel(k); }
+
+/* ============ ③ 盘体状态 ============ */
+var RING_GAP_PX  = 2;     // 环间灰缝
+var CELL_GAP_PX  = 2;     // 同环相邻刻度灰缝
+var MIN_RING_PX  = 9;     // 环宽下限
+var MIN_CENTER_PX= 48;    // 中心圆下限
+var BASE_W       = 0.065; // 基准环厚 = 整盘半径的 6.5%（12 环全开时给中心圆留 ~19%）
+var SEAM_HIT_PX  = 7;     // 环缝命中半宽
+var SNAP_DUR     = 240;   // 吸附动画时长
+
+/* ── 北方小圆点（**仅测试用**：电脑没有罗盘，用它代替设备朝向）────────────
+   正式版要去掉时：把 NORTH_DOT_ON 改成 false 即可整体停用；
+   彻底删除则搜「北方小圆点」把这一块与下面 3 处调用一起清掉：
+     drawNorthDot() 的调用、dotHit() 的命中分支、dragDot 的三个事件分支。
+   ⚠ 它是**独立的屏幕元素**：位置自己存（绝对屏幕坐标），与轮盘没有任何几何耦合；
+     既不在盘缘上，也不随盘移动 —— 移动轮盘不会改变它的位置。 */
+var NORTH_DOT_ON = true;
+var DOT_R        = 13;    // 小圆点半径（直径放大到原来的两倍：13px → 26px）
+var DOT_RING_PX  = 1.5;   // 白圈线宽（描边缩回一半）
+var DOT_FONT_PX  = 15;    // 圆点内「北」字的字号
+var DOT_TEXT_DY  = 1;     // 「北」字相对圆心的下移量（px）
+var DOT_HIT_PX   = 20;    // 命中半径（比视觉半径大，好抓）
+var DOT_MARGIN   = 14;    // 允许拖到的屏幕边距
+/* 罗盘接管之后就用不着它了：手机上有了真方向 ⟹ 隐藏（就是你说的「有陀螺仪小圆点可以隐藏」） */
+/* 只有**真的读到过方向**才隐藏小圆点（暂停时也隐藏 —— 暂停只是"朝向停住"，不是退回手动）。
+   ⚠ 不能用 on / live 判断：电脑上点一下按钮就会把 on 置真，可它根本没有方向传感器，
+   于是既没有罗盘跟随、小圆点又没了 ⟹ 卡死。用 everLive 才不会误伤。 */
+function dotVisible(){ return NORTH_DOT_ON && !COMPASS.everLive; }
+/* 中心圆命中内缩 4px（与天时一致）：把最外这 4px 让给「最内那条环缝」的手柄，
+   否则中心圆一占满，那条缝就永远抓不到。 */
+var CENTER_HIT_INSET = 4;
+function centerHit(rr){ return rr <= Math.max(0, D.R * D.cr + 2 - CENTER_HIT_INSET); }
+
+var D = {
+  cx:0, cy:0, R:0, RB:0,
+  scales:Object.create(null),   // 各环手动厚度系数（按 id）
+  zoom:1, rimK:0,               // 滚轮缩放 / 外缘拖出来的那一圈（与天时同构）
+  hdg:0,                        // 朝向（度，0 = 面向北）
+  orient:-Math.PI / 2,          // 读取点方向（**恒定正上方**，吸附到哪条边都不变）
+  userNx:null, userNy:null,
+  dot:null,                     // 北方小圆点（测试用，绝对屏幕坐标）
+  act:null,                     // 当前参与铺盘的环（= AR()，每次 dialLayout 刷新）
+  bands:null, cr:0
+};
+function curScales(){
+  var A = D.act || RINGS, out = [], i;
+  for (i = 0; i < A.length; i++) {
+    var v = D.scales[A[i].id];
+    out.push(isFinite(v) && v > 0 ? v : 1);
+  }
+  return out;
+}
+
+/* 由内向外分配环厚（与天时同构：先给外侧剩下的环保底，中心圆先留够）
+   ⚠ 返回的 bands[i] 与 RINGS 同序（0 = 最内） */
+function dialBands(R){
+  var A = D.act || RINGS;
+  var n = A.length, gap = RING_GAP_PX / R, minW = MIN_RING_PX / R, crMin = MIN_CENTER_PX / R;
+  var s = curScales(), w = [], i, rem = 1 - crMin - n * gap;
+  for (i = 0; i < n; i++) {
+    var d = BASE_W * s[i];
+    d = Math.max(minW, Math.min(d, rem - (n - 1 - i) * minW));   // 外侧保底
+    w.push(d); rem -= d;
+  }
+  var cr = Math.max(0, crMin + rem);
+  var bands = [], r1 = 1;
+  for (i = n - 1; i >= 0; i--) { bands[i] = [r1 - w[i], r1]; r1 -= w[i] + gap; }
+  return { bands:bands, cr:cr };
+}
+/* 整盘半径的**像素地板**：各环 9px + 灰缝 + 中心圆 48px */
+function floorR(){ return (D.act ? D.act.length : RINGS.length) * (MIN_RING_PX + RING_GAP_PX) + MIN_CENTER_PX; }
+function dialZoomMin(){ return Math.max(0.35, floorR() / D.RB - D.rimK); }
+function dialZoomMax(){ return 64; }
+
+/* 脏标记：**只有真的变了才重画**。
+   以前 frame() 无条件每秒重画 60 次整盘 —— 盘不动时也画，而顶栏 5 个玻璃块都带
+   backdrop-filter:blur(20px)，画布一动浏览器就得把它们后面重新糊一遍 ⟹ 一直吃 CPU/GPU，
+   拖起来自然卡。现在凡是改过盘的状态都置 needPaint，帧循环只在需要时画。 */
+var needPaint = true;
+function invalidate(){ needPaint = true; }
+function dialLayout(){
+  needPaint = true;             // 任何一次重排都意味着要重画
+  D.act = AR();                 // 先刷新「参与铺盘的环」（字段菜单增删环后它才对得上）
+  if (!dragCenter && !snapAnim) {
+    if (D.userNx == null) { D.cx = W / 2; D.cy = H; }
+    else { D.cx = clamp(D.userNx * W, 0, W); D.cy = clamp(D.userNy * H, 0, H); }
+    /* 2026-09-16：**吸附到哪条边都不再改变罗盘朝向**。
+       读取点恒定朝正上方，全程与系统罗盘一致 —— 以前贴左朝右 / 贴右朝左 / 贴上朝下，
+       看着就像"北相对系统偏了"（你看到的向右偏差就是这么来的）。 */
+  }
+  D.RB = Math.max(60, Math.min(W * 0.46, (H - 52 - 24) * 0.94));
+  D.zoom = clamp(D.zoom, dialZoomMin(), dialZoomMax());
+  D.R = D.RB * (D.zoom + D.rimK);
+  var b = dialBands(D.R);
+  D.bands = b.bands; D.cr = b.cr;
+}
+/* 读取点朝向：2026-09-16 起**恒定朝正上方**，不再随吸附到哪条边而改变。
+   原 orientForPos 会按贴的边改朝向（贴左朝右 / 贴右朝左 / 贴上朝下），
+   与系统罗盘对不齐，已整体删除 —— 现在无论圆心吸到哪儿，北都在同一个方向。 */
+/* 盘外空白命中 */
+function outsideAt(mx, my){
+  var dx = mx - D.cx, dy = my - D.cy;
+  return Math.sqrt(dx * dx + dy * dy) > D.R + 18;
+}
+
+/* ============ ④ 角度换算 ============ */
+var RAD = Math.PI / 180;
+/* 方位 d（度，距北顺时针）此刻的屏幕角 */
+function angOf(d){ return D.orient + (d - D.hdg) * RAD; }
+/* 当前吸附在哪条边（**只用来决定文字朝向**；罗盘朝向已经恒定，不参与） */
+function snapSide(){
+  var dl = D.cx, dr = W - D.cx, dt = D.cy, db = H - D.cy, mn = Math.min(dl, dr, dt, db);
+  if (mn > 1) return 'free';
+  if (mn === dl) return 'left';
+  if (mn === dr) return 'right';
+  if (mn === dt) return 'top';
+  return 'bottom';
+}
+/* 环上文字统一多转的角度：**按吸附的边分成两组**（2026-09-16）
+     · 下 + 左  ⟹ 沿用旧版「贴底」的朝向（0），文字底朝内
+     · 上 + 右  ⟹ 沿用旧版「贴顶」的朝向（−π）
+   旧版本来是四种朝向各转各的（贴左 −π/2、贴右 −3π/2）；左右那两种按你的要求去掉，
+   归并进上 / 下这两组 —— 即「下与左一致、上与右一致」。
+   ⚠ 这里**不能**再写 −(orient + π/2)：罗盘朝向已恒定朝上，那样会导致四个位置全变成一组。 */
+function textExtra(){
+  var s = snapSide();
+  return (s === 'top' || s === 'right') ? -Math.PI : 0;
+}
+function norm360(a){ a = a % 360; return a < 0 ? a + 360 : a; }
+
+/* ============ ⑤ 绘制 ============ */
+var bgImg = null;                  // 离屏「渐变 + 光斑」背景（无自定义图时使用）
+var bgUser = null, bgUserUrl = ''; // 用户自定义背景图（与天时同款）
+function buildBackground(){
+  var c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(W * DPR)); c.height = Math.max(1, Math.round(H * DPR));
+  var g = c.getContext('2d');
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  var lg = g.createLinearGradient(0, 0, W * 0.35, H);
+  lg.addColorStop(0, TH.bgTop); lg.addColorStop(1, TH.bgBot);
+  g.fillStyle = lg; g.fillRect(0, 0, W, H);
+  var Rr = Math.max(W, H);
+  for (var i = 0; i < TH.blobs.length; i++) {
+    var b = TH.blobs[i], rg = g.createRadialGradient(b.x * W, b.y * H, 0, b.x * W, b.y * H, b.r * Rr);
+    rg.addColorStop(0, b.c); rg.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = rg; g.fillRect(0, 0, W, H);
+  }
+  bgImg = c;
+  invalidate();                // 换主题 / 改窗口大小 ⟹ 背景重画，盘也跟着重画
+}
+
+var FONT_STACK = '-apple-system,"SF Pro Text","PingFang SC","Microsoft YaHei",sans-serif';
+var _fontFs = -1;                 // 上一帧真正写进 ctx.font 的字号（变了才重写）
+function drawRing(ri){
+  var A = D.act || RINGS;
+  var r = A[ri], bd = D.bands[ri];                 // ri 与 bands 都是**当前可见环**的序号
+  var r0 = D.R * bd[0], r1 = D.R * bd[1], rm = (r0 + r1) / 2, th = r1 - r0;
+  if (r1 <= 0 || th <= 0.5) return;
+/* 「象」这一组用金底 + 深色字（对应罗盘八卦环的金底黑字）。
+     ⚠ 底色是**纯色**，不做渐变（2026-09-16 要求：内环不要渐变）。 */
+  var gold = !!(TH.goldCat && r.cat === TH.goldCat);
+  var goldFill = gold ? TH.goldTop : null;
+  var half = 180 / r.N;                                  // 半格（度）
+  var stepRad = (360 / r.N) * RAD;
+  /* 相邻刻度缝隙**固定 2px**（每侧各让 pad，故 2·pad·rm = CELL_GAP_PX）—— 与天时一致，
+     不随环厚 / 格子数变化；pad 不得超过半格的 40%，免得刻度被吃没。 */
+  var pad = Math.min(stepRad * 0.4, rm > 0 ? (CELL_GAP_PX / 2) / rm : 0.02);
+  var padDeg = pad / RAD;
+  var tex = textExtra();
+  var cellArc = rm * stepRad;                            // 每格弧长（与天时同一把尺子）
+  var fs = Math.round(Math.min(th * 0.52, cellArc * 0.42, 20) * 2) / 2;   // 量化到 0.5px，免得每帧重新光栅化
+  var showText = fs >= 7;
+  if (showText) {
+    /* 字号没变就不重新设 font：解析字体串 + 重新光栅化是每帧的一大笔开销 */
+    if (_fontFs !== fs) {
+      ctx.font = '500 ' + fs.toFixed(1) + 'px ' + FONT_STACK;
+      _fontFs = fs;
+    }
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  }
+  for (var k = 0; k < r.N; k++) {
+    var d = ringAt(r, k);
+    var a0 = angOf(d - half + padDeg), a1 = angOf(d + half - padDeg);
+    /* 砖体：铺满整条半径带，环间缝隙由 bands 的 RING_GAP_PX 保证（与天时一致） */
+    ctx.beginPath();
+    ctx.arc(D.cx, D.cy, rm, a0, a1);
+    ctx.lineWidth = Math.max(1, th);
+    ctx.strokeStyle = goldFill || TH.brickTop; ctx.stroke();
+    if (th > 6) {                                        // 内侧一条 hairline 亮边
+      ctx.beginPath(); ctx.arc(D.cx, D.cy, r0 + 0.5, a0, a1);
+      ctx.lineWidth = 1; ctx.strokeStyle = gold ? TH.goldBorder : TH.brickBorder; ctx.stroke();
+    }
+    if (!showText) continue;
+    var am = (a0 + a1) / 2;
+    ctx.save();
+    ctx.translate(D.cx + Math.cos(am) * rm, D.cy + Math.sin(am) * rm);
+    ctx.rotate(am + Math.PI / 2 + tex);
+    ctx.globalAlpha = r.dim;
+ctx.fillStyle = gold ? TH.goldText : TH.text;         // 金底上用深色字才看得清
+    ctx.fillText(ringText(r, k), 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+}
+
+/* 北方小圆点（测试用）：位置独立，可拖到屏幕内任何地方。
+   默认落在「北」的方向上（半径 0.8R），此后完全由用户拖着走。 */
+function dotDefault(){
+  var a = angOf(0), rr = Math.max(80, D.R * 0.8);
+  return { x:clamp(D.cx + Math.cos(a) * rr, DOT_MARGIN, W - DOT_MARGIN),
+           y:clamp(D.cy + Math.sin(a) * rr, DOT_MARGIN, H - DOT_MARGIN) };
+}
+function dotHit(mx, my){
+  if (!dotVisible() || !D.dot) return false;
+  var dx = mx - D.dot.x, dy = my - D.dot.y;
+  return dx * dx + dy * dy <= DOT_HIT_PX * DOT_HIT_PX;
+}
+/* 拖小圆点：① 它在屏幕内自由移动 ② 朝向由「圆心 → 小圆点」的屏幕角反推
+     （北落在 θ ⟹ orient − hdg·RAD = θ ⟹ hdg = (orient − θ)/RAD）。 */
+function applyDot(mx, my){
+  if (!D.dot) return;
+  D.dot.x = clamp(mx, DOT_MARGIN, W - DOT_MARGIN);
+  D.dot.y = clamp(my, DOT_MARGIN, H - DOT_MARGIN);
+  var dx = D.dot.x - D.cx, dy = D.dot.y - D.cy;
+  if (dx * dx + dy * dy < 400) return;             // 太靠近圆心 ⟹ 角度不稳，只挪位置不改朝向
+  var th = Math.atan2(dy, dx);
+  D.hdg = norm360((D.orient - th) / RAD);
+  updateReadout();
+}
+function drawNorthDot(){
+  if (!dotVisible() || !D.dot) return;
+  var p = D.dot;
+  ctx.save();
+  ctx.beginPath(); ctx.arc(p.x, p.y, DOT_R, 0, Math.PI * 2);
+  ctx.fillStyle = TH.accent; ctx.fill();
+  ctx.lineWidth = DOT_RING_PX; ctx.strokeStyle = 'rgba(255,255,255,.92)'; ctx.stroke();
+  /* 中间画「北」字（**始终正着写**，不跟着盘转） */
+  ctx.font = '300 ' + DOT_FONT_PX + 'px -apple-system,"SF Pro Text","PingFang SC","Microsoft YaHei",sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#fff';
+  ctx.fillText('北', p.x, p.y + DOT_TEXT_DY);   // 字形整体下移 2px（视觉重心更居中）
+  ctx.restore();
+}
+
+function drawCenter(){
+  var r = D.R * D.cr;
+  if (!(r > 0)) return;
+  ctx.beginPath(); ctx.arc(D.cx, D.cy, r, 0, Math.PI * 2);
+  ctx.globalAlpha = 0.55; ctx.fillStyle = TH.brickTop; ctx.fill();
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = TH.brickBorder; ctx.lineWidth = 1; ctx.stroke();
+}
+
+/* 环缝提示：命中时画一圈高亮 + 读取点上的抓手 */
+var seamHover = -1;
+function drawSeamHint(j){
+  var rr = seamRadius(j);
+  ctx.save();
+  ctx.strokeStyle = TH.accent;
+  ctx.lineWidth = 1; ctx.globalAlpha = 0.9;
+  ctx.beginPath(); ctx.arc(D.cx, D.cy, rr, 0, Math.PI * 2); ctx.stroke();
+  var hx = D.cx + Math.cos(D.orient) * rr, hy = D.cy + Math.sin(D.orient) * rr;
+  ctx.globalAlpha = 1; ctx.fillStyle = TH.accent;
+  roundRect(ctx, hx - 16, hy - 4, 32, 8, 4); ctx.fill();
+  ctx.fillStyle = TH.dark ? 'rgba(0,0,0,.82)' : 'rgba(255,255,255,.96)';
+  for (var d = -1; d <= 1; d++) ctx.fillRect(hx + d * 6 - 1, hy - 3, 2, 6);
+  ctx.restore();
+}
+function roundRect(g, x, y, w, h, r){
+  g.beginPath(); g.moveTo(x + r, y); g.lineTo(x + w - r, y); g.quadraticCurveTo(x + w, y, x + w, y + r);
+  g.lineTo(x + w, y + h - r); g.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  g.lineTo(x + r, y + h); g.quadraticCurveTo(x, y + h, x, y + h - r);
+  g.lineTo(x, y + r); g.quadraticCurveTo(x, y, x + r, y); g.closePath();
+}
+
+/* 背景：优先用户自定义图片（cover 裁剪 + 主题遮罩），否则用离屏渐变光斑 —— 与天时同款 */
+function drawBg(){
+  if (bgUser && bgUser.complete && bgUser.naturalWidth > 0) {
+    var ir = bgUser.naturalWidth / bgUser.naturalHeight, wr = W / H, dw, dh;
+    if (ir > wr) { dh = H; dw = H * ir; } else { dw = W; dh = W / ir; }
+    ctx.drawImage(bgUser, (W - dw) / 2, (H - dh) / 2, dw, dh);
+    ctx.fillStyle = TH.bgVeil;
+    ctx.fillRect(0, 0, W, H);
+  } else if (bgImg) {
+    ctx.drawImage(bgImg, 0, 0, W, H);
+  }
+}
+function paintBg(){
+  if (!bgImg && !bgUser) ctx.clearRect(0, 0, W, H);
+  drawBg();
+}
+function drawDial(){
+  paintBg();
+  drawCenter();
+  var A = D.act || RINGS;
+  for (var i = A.length - 1; i >= 0; i--) drawRing(i);   // 由外向内画，内环压在外环之上
+  drawNorthDot();
+  if (seamHover >= 0) drawSeamHint(seamHover);
+}
+
+/* ============ ⑥ 命中判定 ============ */
+/* 节（可拖动的一节）：0..n-1 = 各环（0 = 最内），n = 中心圆。
+   与天时同构：中心圆就是「最内的一环」，参与同一套守恒规则。 */
+/* 半径落在哪个环（由内而外序号）；返回 -1 = 中心圆内 */
+
+/* 环缝序号（**一律用「节」序号**，与 flowDrag / secPx 一致）：
+     sec 0 = 最外环（度数）… sec n-1 = 最内环（两仪）、sec n = 中心圆
+     缝 j = sec j 与 sec j+1 之间（j = 0..n-1）；j = n = 表盘最外缘
+     sec s ↔ RINGS[n-1-s]（RINGS 是由内而外，sec 是由外向内，互为倒序） */
+function seamAt(rr){
+  var n = (D.act ? D.act.length : RINGS.length), s, r;
+  if (rr > D.R - SEAM_HIT_PX && rr < D.R + SEAM_HIT_PX + 4) return n;      // 最外缘
+  for (s = 0; s < n - 1; s++) {                    // 缝 s 落在 sec s+1 的外边界上
+    r = D.R * D.bands[n - 2 - s][1];
+    if (Math.abs(rr - r) <= SEAM_HIT_PX) return s;
+  }
+  if (Math.abs(rr - D.R * D.cr) <= SEAM_HIT_PX) return n - 1;              // 最内那条缝（两仪 ↔ 中心圆）
+  return -99;
+}
+/* 缝 j 的半径（用于画提示圈） */
+function seamRadius(j){
+  var n = (D.act ? D.act.length : RINGS.length);
+  if (j >= n) return D.R;
+  if (j === n - 1) return D.R * (D.bands[0][0] + D.cr) / 2;
+  return D.R * (D.bands[n - 1 - j][0] + D.bands[n - 2 - j][1]) / 2;
+}
+
+/* ============ ⑦ 交互 ============ */
+var dragCenter = null, dragSeam = null, dragRotate = null, dragDot = false, snapAnim = null;
+
+/* ── 拖环缝：沿「节链」传递一段厚度（与天时 dialFlowDrag 同构，简化版）──
+     节链（由内而外）：n = 中心圆，n-1 … 1 = 中间各环，0 = 最外环（度数码？不 —— 下面统一映射）
+   ⚠ 下面把「节」编号成 sec：0 = 最外环，…，n-1 = 最内环，n = 中心圆，便于与天时一致。 */
+function secPx(){                       // 各节当前像素厚度（sec 0 = 最外环）
+  var n = (D.act ? D.act.length : RINGS.length), out = [], i;
+  for (i = n - 1; i >= 0; i--) out.push(D.R * (D.bands[i][1] - D.bands[i][0]));
+  out.push(D.R * D.cr);
+  return out;
+}
+function setSecPx(px, Rnew){            // 反写回 scales（中心圆是派生的，不写）
+  var A = D.act || RINGS, i, ri, w;
+  for (i = 0; i < A.length; i++) {
+    ri = A.length - 1 - i;              // sec i ↔ 可见环序号 ri
+    w = px[i] / Rnew;
+    D.scales[A[ri].id] = clamp(w / BASE_W, 0.02, 6);
+  }
+}
+/* jSec：0..n-1 = 内部环缝（0 = 最外两环之间），n = 最外缘；dz = 位移（px，正 = 往外拖） */
+function flowDrag(jSec, dz, px0, R0){
+  var n = (D.act ? D.act.length : RINGS.length), secN = n + 1, px = px0.slice(), i, rem = Math.abs(dz);
+  var outer = [], inner = [], id;
+  if (jSec >= n) {
+    /* 表盘最外缘：它外面是盘外的**无限环**，故「外侧」= 空列表（容量视为无限），
+       整列（含中心圆）都在内侧：
+         向外拖 = 无限环供料 → 由外往内各节依次变厚 → R 变大；
+         向内拖 = 无限环吸收 → 由外往内各节依次变薄 → R 变小。 */
+    for (i = 0; i < secN; i++) inner.push(i);
+  } else {
+    for (i = jSec; i >= 0; i--) outer.push(i);
+    for (i = jSec + 1; i < secN; i++) inner.push(i);
+  }
+  var donor = dz >= 0 ? outer : inner, recip = dz >= 0 ? inner : outer;
+  var capOf = function(id){
+    if (id >= n) return 1e9;                                   // 中心圆不夹上限
+    return Math.min(6 * BASE_W * R0, Math.max(0, R0 * 0.9));    // ⚠ 基准用 R0，不用当帧 R
+  };
+  var loOf = function(id){ return id >= n ? MIN_CENTER_PX : MIN_RING_PX; };
+  var giveCap = donor.length ? 0 : Infinity, takeCap = recip.length ? 0 : Infinity, k2;
+  for (k2 = 0; k2 < donor.length; k2++) { id = donor[k2]; giveCap += Math.max(0, px[id] - loOf(id)); }
+  for (k2 = 0; k2 < recip.length; k2++) { id = recip[k2]; takeCap += Math.max(0, capOf(id) - px[id]); }
+  var T = Math.min(rem, giveCap, takeCap), left = T;
+  for (k2 = 0; k2 < donor.length && left > 1e-9; k2++) {
+    id = donor[k2];
+    var g = Math.min(left, Math.max(0, px[id] - loOf(id))); px[id] -= g; left -= g;
+  }
+  left = T;
+  for (k2 = 0; k2 < recip.length && left > 1e-9; k2++) {
+    id = recip[k2];
+    var t = Math.min(left, Math.max(0, capOf(id) - px[id])); px[id] += t; left -= t;
+  }
+  rem -= T;
+  if (rem > 1e-9) {                                  // 还有余量 ⟹ 盘外的无限环吞吐
+    if (dz >= 0) {
+      for (k2 = 0; k2 < recip.length && rem > 1e-9; k2++) {
+        id = recip[k2];
+        var t2 = Math.min(rem, Math.max(0, capOf(id) - px[id])); px[id] += t2; rem -= t2;
+      }
+    } else {
+      for (k2 = 0; k2 < donor.length && rem > 1e-9; k2++) {
+        id = donor[k2];
+        var g2 = Math.min(rem, Math.max(0, px[id] - loOf(id))); px[id] -= g2; rem -= g2;
+      }
+    }
+  }
+  var sum = 0;
+  for (i = 0; i < secN; i++) sum += px[i];
+  return { px:px, R:sum + RING_GAP_PX * n };
+}
+function applySeamDrag(mx, my){
+  if (!dragSeam) return;
+  var dx = mx - D.cx, dy = my - D.cy, rr = Math.sqrt(dx * dx + dy * dy);
+  var ux = dx / (rr || 1), uy = dy / (rr || 1);
+  var dz = (mx - dragSeam.gx) * ux + (my - dragSeam.gy) * uy;
+  var fd = flowDrag(dragSeam.j, dz, dragSeam.px0, dragSeam.R0);
+  setSecPx(fd.px, fd.R);
+  if (fd.R !== D.R) {
+    D.rimK = D.RB > 0 ? fd.R / D.RB - D.zoom : 0;
+    dialLayout();
+  }
+}
+
+/* ── 拖环 = 转整盘（本工程的重点交互）── */
+function applyRotate(mx, my){
+  if (!dragRotate) return;
+  var a = Math.atan2(my - D.cy, mx - D.cx);
+  D.hdg = norm360(dragRotate.hdg0 - (a - dragRotate.a0) / RAD);
+  updateReadout();
+}
+
+cv.addEventListener('pointerdown', function(e){
+  if (e.button) return;
+  var mx = e.clientX, my = e.clientY;
+  /* ① 北方小圆点（测试用）→ 在屏幕内自由拖动，并按「圆心→点」的角度反推朝向 */
+  if (dotHit(mx, my)) {
+    dragDot = true; applyDot(mx, my);
+    cv.style.cursor = 'grabbing'; return;
+  }
+  var dx = mx - D.cx, dy = my - D.cy, rr = Math.sqrt(dx * dx + dy * dy);
+  /* ② 中心圆 → 移动整盘 */
+  if (centerHit(rr) && D.cr > 0) {
+    dragCenter = { gx:mx, gy:my, cx0:D.cx, cy0:D.cy };
+    snapAnim = null; D.orient = -Math.PI / 2;
+    cv.style.cursor = 'move'; return;
+  }
+  /* ③ 环缝 → 调环厚 */
+  var j = seamAt(rr);
+  if (j !== -99 && rr <= D.R * 1.02) {
+    dragSeam = { j:j, gx:mx, gy:my, px0:secPx(), R0:D.R };
+    seamHover = j; cv.style.cursor = 'ns-resize'; return;
+  }
+  /* ④ 环上 → 转整盘 */
+  if (rr <= D.R && !centerHit(rr)) {
+    dragRotate = { a0:Math.atan2(dy, dx), hdg0:D.hdg };
+    cv.style.cursor = 'grabbing'; return;
+  }
+  dragRotate = null;
+});
+window.addEventListener('pointermove', function(e){
+  invalidate();                                  // 拖动圆心 / 转整盘 / 拖小圆点 / 悬停高亮
+  if (dragCenter) {
+    D.cx = dragCenter.cx0 + (e.clientX - dragCenter.gx);
+    D.cy = dragCenter.cy0 + (e.clientY - dragCenter.gy);
+    return;
+  }
+  if (dragSeam) { dragSeam.mx = e.clientX; dragSeam.my = e.clientY; return; }
+  if (dragRotate) { dragRotate.mx = e.clientX; dragRotate.my = e.clientY; return; }
+  if (dragDot) { applyDot(e.clientX, e.clientY); return; }
+  /* 悬停光标 */
+  var mx = e.clientX, my = e.clientY;
+  if (dotHit(mx, my)) { seamHover = -1; cv.style.cursor = 'grab'; return; }
+  var dx = mx - D.cx, dy = my - D.cy, rr = Math.sqrt(dx * dx + dy * dy);
+  if (centerHit(rr) && D.cr > 0) { seamHover = -1; cv.style.cursor = 'move'; return; }
+  var j = seamAt(rr);
+  if (j !== -99 && rr <= D.R * 1.02) { seamHover = j; cv.style.cursor = 'ns-resize'; return; }
+  if (rr <= D.R) { seamHover = -1; cv.style.cursor = 'grab'; return; }
+  seamHover = -1; cv.style.cursor = 'default';
+});
+window.addEventListener('pointerup', function(){
+  if (dragCenter) {
+    dragCenter = null;
+    var t = snapTarget();
+    if (t) startSnap(t.x, t.y); else { D.orient = -Math.PI / 2; commitCenter(); }
+    cv.style.cursor = 'default'; return;
+  }
+  if (dragSeam) { dragSeam = null; seamHover = -1; cv.style.cursor = 'default'; flushCfg(); return; }
+  if (dragRotate) {
+    dragRotate = null; cv.style.cursor = 'default';
+    /* 松手 ⟹ 立刻回到手机朝向（罗盘接管时）。你选的是「能拖，松手后回到手机朝向」 */
+    if (COMPASS.live && COMPASS.last != null) {
+      COMPASS.sm = COMPASS.last; D.hdg = COMPASS.last; invalidate(); updateReadout();
+    }
+    saveCfg(); return;
+  }
+  if (dragDot) { dragDot = false; cv.style.cursor = 'default'; saveCfg(); return; }
+});
+window.addEventListener('pointercancel', function(){
+  dragCenter = dragSeam = dragRotate = null; dragDot = false; cv.style.cursor = 'default';
+});
+
+/* ── 长按不弹「复制 / 拷贝」：拦掉右键菜单与拖选 ──
+   （输入框里仍然可以正常选词/粘贴，见下面 target 判断） */
+function isTextField(t){
+  return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+}
+window.addEventListener('contextmenu', function(e){ if (!isTextField(e.target)) e.preventDefault(); });
+window.addEventListener('selectstart', function(e){ if (!isTextField(e.target)) e.preventDefault(); });
+document.addEventListener('selectionchange', function(){
+  /* 极少数浏览器长按仍会造出选区 ⟹ 立刻清掉，复制气泡就不会出 */
+  if (isTextField(document.activeElement)) return;
+  var s = window.getSelection && window.getSelection();
+  if (s && String(s).length) s.removeAllRanges();
+});
+
+/* ── 滚轮：整盘等比缩放 ── */
+cv.addEventListener('wheel', function(e){
+  e.preventDefault();
+  var z = clamp(D.zoom * Math.exp(-(e.deltaY || 0) * 0.0015), dialZoomMin(), dialZoomMax());
+  if (z !== D.zoom) { D.zoom = z; invalidate(); saveCfgSoon(); }
+}, { passive:false });
+
+/* ── 双指捏合：手机上等价于滚轮的整盘缩放 ──────────────────────────
+   按**指距的比例**缩放（不是差值）：差值会让"手指放得开/拢"时手感不一致，
+   比例才是"捏多少就放多少"。捏合期间让位给捏合，不再同时拖环或转整盘。 */
+var pinch = null;
+function pinchDist(t){
+  var dx = t[0].clientX - t[1].clientX, dy = t[0].clientY - t[1].clientY;
+  return Math.sqrt(dx * dx + dy * dy) || 1;
+}
+cv.addEventListener('touchstart', function(e){
+  if (e.touches.length !== 2) return;
+  pinch = { d0:pinchDist(e.touches), z0:D.zoom };
+  dragRotate = dragSeam = dragCenter = null; dragDot = false;   // 让位给捏合
+}, { passive:true });
+cv.addEventListener('touchmove', function(e){
+  if (!pinch || e.touches.length < 2) return;
+  e.preventDefault();                                  // 别让浏览器自己去缩页面
+  D.zoom = clamp(pinch.z0 * (pinchDist(e.touches) / pinch.d0), dialZoomMin(), dialZoomMax());
+  invalidate();
+}, { passive:false });
+function pinchEnd(){ if (pinch) { pinch = null; saveCfg(); } }
+cv.addEventListener('touchend', function(e){ if (e.touches.length < 2) pinchEnd(); }, { passive:true });
+cv.addEventListener('touchcancel', pinchEnd, { passive:true });
+
+/* ── 双击：环缝复位 / 盘外缩放复位 / 盘上朝向归北 ── */
+cv.addEventListener('dblclick', function(e){
+  var mx = e.clientX, my = e.clientY;
+  if (dotHit(mx, my)) return;                       // 小圆点上双击：不触发任何复位
+  var dx = mx - D.cx, dy = my - D.cy, rr = Math.sqrt(dx * dx + dy * dy);
+  var j = seamAt(rr);
+  if (j !== -99 && rr <= D.R * 1.02) {
+    if (j >= (D.act ? D.act.length : RINGS.length)) { D.rimK = 0; }   // 双击最外缘 ⟹ 连它一起复位
+    for (var i = 0; i < RINGS.length; i++) D.scales[RINGS[i].id] = 1;
+    dialLayout(); saveCfg(); return;
+  }
+  if (outsideAt(mx, my)) { D.zoom = 1; dialLayout(); saveCfg(); return; }
+  if (!COMPASS.live) { D.hdg = 0; updateReadout(); saveCfg(); }   // 朝向归北（罗盘接管时由手机说了算）
+});
+
+/* ── 磁性吸附四边 ── */
+/* 与天时**完全一致**：中心圆**边缘**越出屏幕时，吸到「越界最严重」的那条边，
+   且是**圆心贴边**（圆心与屏幕边缘重合）；中心圆完全在屏内 ⟹ 返回 null（停在自由位置，不吸附）。 */
+function snapTarget(){
+  var cr = D.R * D.cr;
+  var l = cr - D.cx, r = D.cx + cr - W, t = cr - D.cy, b = D.cy + cr - H;
+  var mx = Math.max(l, r, t, b);
+  if (mx <= 0) return null;
+  if (mx === l) return { x:0, y:clamp(D.cy, 0, H) };          // 左缘出屏 → 吸左
+  if (mx === r) return { x:W, y:clamp(D.cy, 0, H) };          // 右缘出屏 → 吸右
+  if (mx === t) return { x:clamp(D.cx, 0, W), y:0 };          // 上缘出屏 → 吸上
+  return { x:clamp(D.cx, 0, W), y:H };                        // 下缘出屏 → 吸下
+}
+function startSnap(x, y){
+  snapAnim = { x0:D.cx, y0:D.cy, x1:x, y1:y, t0:performance.now() };
+}
+function stepSnap(ts){
+  if (!snapAnim) return;
+  var q = clamp((ts - snapAnim.t0) / SNAP_DUR, 0, 1);
+  var e = 1 - Math.pow(1 - q, 3);
+  D.cx = snapAnim.x0 + (snapAnim.x1 - snapAnim.x0) * e;
+  D.cy = snapAnim.y0 + (snapAnim.y1 - snapAnim.y0) * e;
+  if (q >= 1) { snapAnim = null; commitCenter(); }
+}
+function commitCenter(){
+  D.userNx = W > 0 ? D.cx / W : null;
+  D.userNy = H > 0 ? D.cy / H : null;
+  /* 吸附落定同样不改朝向（见 dialLayout 里的说明） */
+  saveCfg();
+}
+
+/* ── 字段：勾选哪些环显示（与天时**同一套** UI）────────────────────────
+   取消勾选 = 该环不参与铺盘（其余各环自动分到更多半径，中心圆也跟着变大）。 */
+var popFields = document.getElementById('popFields');
+function renderFields(){
+  var html = '', g, gi, i, r, cells, on;
+  for (gi = 0; gi < RING_GROUPS.length; gi++) {
+    g = RING_GROUPS[gi]; cells = '';
+    for (i = 0; i < RINGS.length; i++) {
+      r = RINGS[i];
+      if (r.cat !== g) continue;
+      on = r.visible !== false;
+      cells += '<label class="fld-cell' + (on ? ' on' : '') + '">' +
+                 (r.ty ? '<i class="fld-tag">' + r.ty + '</i>' : '') +
+                 '<span>' + r.label + '</span>' +
+                 '<input type="checkbox" data-i="' + i + '"' + (on ? ' checked' : '') + '>' +
+               '</label>';
+    }
+    html += '<div class="fld-grp"><div class="fld-title">' + g + '</div>' +
+            '<div class="fld-grid">' + cells + '</div></div>';
+  }
+  /* 第三组「自定义字段」：与天时同构（标题行 + 右侧 ＋）；目前没有自建环 ⟹ ＋ 先灰着 */
+  html += '<div class="fld-grp"><div class="fld-hd">' +
+            '<span class="fld-title">自定义字段</span>' +
+            '<button type="button" class="fld-add" disabled title="自建环（待建）">＋</button>' +
+          '</div></div>';
+  popFields.innerHTML = html;
+}
+popFields.addEventListener('change', function(e){
+  var cb = e.target;
+  if (!cb || cb.tagName !== 'INPUT') return;
+  var r = RINGS[+cb.dataset.i];
+  /* 至少保留一环：全部隐藏会让 bands 为空 ⟹ 环缝 / 中心圆都无从谈起 */
+  if (r.visible !== false && visibleCount() <= 1) { cb.checked = true; return; }
+  r.visible = cb.checked;
+  if (cb.parentNode) cb.parentNode.className = 'fld-cell' + (cb.checked ? ' on' : '');
+  dialLayout(); saveCfg();
+});
+document.getElementById('btnFields').addEventListener('click', function(){ togglePop('popFields', this); });
+
+/* ============ ⑧ 复位 ============ */
+function resetAll(){
+  D.scales = Object.create(null);
+  D.zoom = 1; D.rimK = 0;
+  if (!COMPASS.live) D.hdg = 0;      // 罗盘接管时朝向归它管，别在这里拽回 0（下一帧就是真方向）
+  D.userNx = null; D.userNy = null;
+  dialLayout();
+  D.dot = dotDefault();          // 小圆点回到「北」的默认位置
+  updateReadout(); saveCfg();
+}
+document.getElementById('btnReset').addEventListener('click', resetAll);
+
+/* ============ ⑨ 读数 ============ */
+var elRead = document.getElementById('readout');
+function updateReadout(){
+  var d = norm360(D.hdg);
+  var idx = Math.round(d / 45) % 8;
+  elRead.innerHTML = '<b>' + (d === 0 ? '0' : d.toFixed(0)) + '°</b> · ' +
+                     BAGUA[idx] + ' · ' + BAFANG[idx];
+}
+
+/* ============ ⑨½ 罗盘（手机方向传感器）＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝＝
+   手机有方向传感器 ⟹ 轮盘实时跟随「我面向哪」，此时北方小圆点自动隐藏 ——
+   它本来就是电脑上「没有罗盘」时的替代品，有真方向就不需要它了。
+   读不到方向有三道门槛，缺一不可：
+     ① 必须 https（安全环境）：http 下浏览器直接屏蔽，连「有没有传感器」都问不出来；
+     ② 苹果（iOS 13+）必须在**用户点击的那一下**里申请授权，偷偷监听一个读数都拿不到；
+     ③ 设备得真有传感器 ⟹ 用「点了之后几秒内有没读数」判定，而不是只看接口在不在。
+   手指拖环时让位给手指，松手后立刻回到手机朝向。 */
+var COMPASS = {
+  on:false,        // 用户是否要罗盘跟随
+  live:false,      // 是否真的在跟随（已经拿到读数）
+  everLive:false,  // **是否曾经真的读到过方向**（关键：只有它为真才隐藏小圆点）
+  denied:false,    // 授权被拒
+  noSensor:false,  // 迟迟没有读数 ⟹ 判定无传感器
+  last:null,       // 最近一次读到的方位（度）
+  sm:null          // 平滑后的方位（度）
+};
+/* 屏幕横竖屏角度（0/90/180/270），拿不到就当竖屏 */
+function screenAngle(){
+  var a = (screen.orientation && typeof screen.orientation.angle === 'number') ? screen.orientation.angle
+        : (typeof window.orientation === 'number' ? window.orientation : 0);
+  return ((a % 360) + 360) % 360;
+}
+/* 角度插值：走最短的那一侧，避免 359°→1° 时绕一大圈 */
+function lerpAng(a, b, t){
+  var d = ((b - a + 540) % 360) - 180;
+  return norm360(a + d * t);
+}
+function onOrient(e){
+  var h = null;
+  if (typeof e.webkitCompassHeading === 'number' && isFinite(e.webkitCompassHeading)) {
+    h = e.webkitCompassHeading;                 // 苹果：直接就是「设备顶部指到哪」（0 = 北，顺时针）
+  } else if (typeof e.alpha === 'number' && isFinite(e.alpha)) {
+    h = 360 - e.alpha;                          // 安卓：绕竖轴的转角，取反才是方位
+  }
+  if (h == null) return;
+  /* 横竖屏补偿：屏幕「上方」才是我们说的「我面向哪」。
+     ⚠ 若实测横屏差了 180°（各家对 angle 的方向定义有出入），把下面的 + 改成 − 即可。 */
+  h = norm360(h + screenAngle());
+  COMPASS.last = h;
+  COMPASS.noSensor = false;
+  if (!COMPASS.on) return;
+  COMPASS.live = true;
+  COMPASS.everLive = true;                      // 真的读到过 ⟹ 从此把小圆点让给罗盘
+  if (dragRotate || dragDot) return;            // 手指正在拖 ⟹ 让位给手指
+  COMPASS.sm = (COMPASS.sm == null) ? h : lerpAng(COMPASS.sm, h, 0.18);   // 低通，免得指针抖
+  D.hdg = COMPASS.sm;
+  invalidate();                                   // 朝向变了 ⟹ 让帧循环画这一帧
+  updateReadout();
+}
+function compassStart(){
+  if (typeof window.DeviceOrientationEvent === 'undefined') { COMPASS.noSensor = true; compassUI(); return; }
+  var go = function(){
+    window.addEventListener('deviceorientation', onOrient, true);
+    COMPASS.last = null; COMPASS.noSensor = false;
+    /* 几秒内一个读数都没有 ⟹ 真没传感器（或权限没给成）⟹ 自动退回手动模式 */
+    setTimeout(function(){ if (COMPASS.last == null) compassFail('noSensor'); }, 2500);
+  };
+  if (typeof window.DeviceOrientationEvent.requestPermission === 'function') {
+    /* 苹果：只能在用户点击的这一下里申请 */
+    window.DeviceOrientationEvent.requestPermission().then(function(r){
+      if (r === 'granted') go(); else compassFail('denied');
+    }).catch(function(){ compassFail('denied'); });
+  } else go();                                  // 安卓：直接监听
+}
+/* 切实时**失败**：记下原因，并退回手动模式（小圆点回来）——
+   否则会卡在「没有罗盘跟随、小圆点也没了」的两头空状态。 */
+function compassFail(why){
+  COMPASS[why] = true;
+  compassPause();
+  COMPASS.on = false;
+  saveCfg(); compassUI();
+}
+function compassPause(){
+  window.removeEventListener('deviceorientation', onOrient, true);
+  COMPASS.live = false; COMPASS.sm = null;
+}
+/* 暂停 / 播放图标：用**矢量自绘**而不是 ⏸ ▶ 这两个字符 ——
+   那两个字符在部分系统上会退化成彩色 emoji、甚至干脆不显示（你说的"没有播放按钮"就是这么来的）；
+   画成 SVG 后两个状态都必定画得出来，颜色跟 currentColor 走（和按钮文字同色）。 */
+var ICON_PAUSE = '<svg width="11" height="12" viewBox="0 0 11 12" aria-hidden="true">' +
+                   '<rect x="1.6" y="1.4" width="2.6" height="9.2" rx="1.1" fill="currentColor"/>' +
+                   '<rect x="6.8" y="1.4" width="2.6" height="9.2" rx="1.1" fill="currentColor"/>' +
+                 '</svg>';
+var ICON_PLAY  = '<svg width="11" height="12" viewBox="0 0 11 12" aria-hidden="true">' +
+                   '<path d="M2.6 1.3 L9.6 6 L2.6 10.7 Z" fill="currentColor"/>' +
+                 '</svg>';
+/* 两种模式（同一个按钮来回切，不像原先那样只是一枚字符）：
+     · **实时模式**（显示「暂停」图标，不高亮）：跟着手机方向转，小圆点隐藏；
+     · **手动模式**（显示「播放」图标，高亮）：小圆点出来，自己拖小圆点或拖环。
+   兼容网页：电脑没有方向传感器 ⟹ 切到实时会读不到数，自动退回手动并说明原因。 */
+function setMode(live){
+  if (live) { COMPASS.on = true; COMPASS.denied = false; COMPASS.sm = null; compassStart(); }
+  else { COMPASS.on = false; compassPause(); }
+  saveCfg(); compassUI();
+}
+function compassToggle(){ setMode(!COMPASS.live); }
+function compassUI(){
+  var b = document.getElementById('pause');
+  if (!b) return;
+  b.classList.toggle('on', !COMPASS.live);
+  b.innerHTML = COMPASS.live ? ICON_PAUSE : ICON_PLAY;   // 实时⟹显示「暂停」；手动⟹显示「播放（实时指向）」
+  if (COMPASS.live)          b.title = '实时模式：跟着手机方向转（点一下切回手动）';
+  else if (COMPASS.noSensor) b.title = '这个设备没有方向传感器 ⟹ 已切回手动模式（拖小圆点或拖环）';
+  else if (COMPASS.denied)   b.title = '方向权限被拒绝 ⟹ 已切回手动模式（点一下可重试）';
+  else                       b.title = '手动模式：拖小圆点或拖环（点一下切实时）';
+}
+document.getElementById('pause').addEventListener('click', function(e){
+  e.stopPropagation(); compassToggle();
+});
+
+/* ============ ⑩ 持久化 ============ */
+var CFG_KEY = 'difang_cfg_v1';
+function saveCfg(){
+  try {
+    localStorage.setItem(CFG_KEY, JSON.stringify({
+      theme:themeName, bg:bgUserUrl, scales:D.scales, z:Math.round(D.zoom * 1000) / 1000,
+      rimK:Math.round(D.rimK * 1000) / 1000, hdg:Math.round(D.hdg * 10) / 10,
+      cnx:D.userNx == null ? null : Math.round(D.userNx * 1000) / 1000,
+      cny:D.userNy == null ? null : Math.round(D.userNy * 1000) / 1000,
+      vis:RINGS.map(function(r){ return r.visible !== false ? 1 : 0; }),    // 字段菜单：哪些环显示
+      dot:D.dot ? { x:Math.round(D.dot.x), y:Math.round(D.dot.y) } : null,  // 小圆点（测试用）
+      cp:COMPASS.on ? 1 : 0                                                 // 罗盘跟随（手机方向）
+    }));
+  } catch (e) {}
+}
+var _cfgTimer = 0;
+function saveCfgSoon(){ if (_cfgTimer) return; _cfgTimer = setTimeout(function(){ _cfgTimer = 0; saveCfg(); }, 200); }
+function flushCfg(){ if (_cfgTimer) { clearTimeout(_cfgTimer); _cfgTimer = 0; } saveCfg(); }
+window.addEventListener('pagehide', flushCfg);
+window.addEventListener('beforeunload', flushCfg);
+function loadCfg(){ try { return JSON.parse(localStorage.getItem(CFG_KEY) || '{}'); } catch (e) { return {}; } }
+
+/* ============ ⑪ 通用 ============ */
+function clamp(v, a, b){ return v < a ? a : (v > b ? b : v); }
+function resize(){
+  W = window.innerWidth; H = window.innerHeight;
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  buildBackground(); dialLayout();
+}
+window.addEventListener('resize', resize);
+
+/* ============ ⑫ 帧循环 ============ */
+function frame(ts){
+  var wasSnap = !!snapAnim;
+  stepSnap(ts);
+  if (dragSeam && dragSeam.mx != null) { applySeamDrag(dragSeam.mx, dragSeam.my); dragSeam.mx = null; }
+  if (dragRotate && dragRotate.mx != null) { applyRotate(dragRotate.mx, dragRotate.my); dragRotate.mx = null; }
+  if (wasSnap || snapAnim) needPaint = true;         // 吸附动画期间连续画
+  if (needPaint) {
+    dialLayout();                                    // 它自己会把 needPaint 置真
+    drawDial();
+    needPaint = false;                               // 画完立刻清掉 ⟹ 静止时 0 次重画
+  }
+  requestAnimationFrame(frame);
+}
+
+/* ============ ⑬ 启动 ============ */
+var _c = loadCfg();
+if (THEMES[_c.theme]) setTheme(_c.theme);            // 亮 / 暗（按主题表判断，加主题不用改这里）
+if (_c.bg) {                                         // 自定义背景（与天时同款，刷新后保留）
+  var _bu = document.getElementById('bgUrl');
+  if (_bu) _bu.value = _c.bg;
+  setUserBg(_c.bg);
+}
+if (_c.scales && typeof _c.scales === 'object') {
+  for (var k in _c.scales) { var v = +_c.scales[k]; if (isFinite(v) && v > 0) D.scales[k] = clamp(v, 0.02, 6); }
+}
+if (isFinite(+_c.z) && +_c.z > 0) D.zoom = clamp(+_c.z, 0.35, 64);
+if (isFinite(+_c.rimK)) D.rimK = +_c.rimK;
+if (isFinite(+_c.hdg)) D.hdg = norm360(+_c.hdg);
+if (_c.cnx != null && _c.cny != null) { D.userNx = clamp(+_c.cnx, 0, 1); D.userNy = clamp(+_c.cny, 0, 1); }
+if (_c.dot && isFinite(+_c.dot.x) && isFinite(+_c.dot.y)) D.dot = { x:+_c.dot.x, y:+_c.dot.y };
+/* 恢复字段菜单（哪些环显示）—— 至少保留一环 */
+if (_c.vis && _c.vis.length === RINGS.length) {
+  var _vn = 0, vi;
+  for (vi = 0; vi < RINGS.length; vi++) { RINGS[vi].visible = !!_c.vis[vi]; if (_c.vis[vi]) _vn++; }
+  if (_vn === 0) RINGS[0].visible = true;
+}
+
+renderFields();
+resize();
+if (!D.dot) D.dot = dotDefault();                   // 首启：小圆点落在「北」的方向上
+/* 罗盘：上次开着就尽量自己接上。安卓能直接接；苹果的授权必须发生在用户点击里，
+   所以这里只把状态置好，等用户点一下「罗盘」按钮真正接上。 */
+if (_c.cp) {
+  COMPASS.on = true;
+  if (typeof window.DeviceOrientationEvent !== 'undefined' &&
+      typeof window.DeviceOrientationEvent.requestPermission !== 'function') compassStart();
+}
+compassUI();
+buildFavicon();          // 默认主题（没走到 setTheme）也要把图标换成向导圆点
+updateReadout();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

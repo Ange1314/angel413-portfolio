@@ -1,0 +1,1236 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>数据质量 · 校验与时效</title>
+<style>
+
+  :root{
+    --bg:#04080f;
+    --panel:rgba(11,23,42,.72);
+    --panel-2:rgba(15,31,55,.85);
+    --line:rgba(56,160,255,.16);
+    --line-2:rgba(56,160,255,.30);
+    --t1:#e8f3ff;
+    --t2:#a4bed8;
+    --t3:#7f9db9;
+    --cy:#38bdf8;
+    --cy-2:#22d3ee;
+    --am:#f5a524;
+    --rd:#ff6b6b;
+    --vi:#8b8cf0;
+    --num:"Cascadia Mono",ui-monospace,Consolas,"Courier New",monospace;
+    /* hero 车图剪切图层参数：改这三行即可换色调 */
+    --tint-mode: color;        /* color(颜色·推荐) / multiply(正片叠底) / overlay(叠加) / soft-light */
+    --tint-color: #4cc9f0;     /* 上色颜色 */
+    --tint-op: .68;            /* 上色强度 0–1：车放大后 .82 会把明暗压平，.68 保住立体又够青 */
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:var(--bg);overflow:hidden}
+  body{font-family:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:var(--t1);-webkit-font-smoothing:antialiased}
+  #stage{
+    position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;
+    /* 光只放在「入口」左上与「出口」右下两个角，构成一条左上→右下 的斜向动线；
+       原来还有一盏打在 50% 顶部中央，会把视线拽回中上，已删 */
+    background:
+      radial-gradient(940px 560px at 4% -8%,rgba(34,211,238,.14),transparent 60%),
+      radial-gradient(1180px 700px at 96% 112%,rgba(56,120,255,.15),transparent 62%),
+      var(--bg);
+    display:grid;
+    grid-template-rows:62px 120px 1fr 350px 14px;
+    /* 行间距 > 列间距：三排是三个叙事段落，段间要松、段内要紧 → 阅读有节拍 */
+    gap:15px 12px;
+    padding:14px 16px 10px;
+  }
+  /* 细网格底纹 */
+  #stage::before{
+    content:"";position:absolute;inset:0;pointer-events:none;
+    background-image:linear-gradient(rgba(56,160,255,.045) 1px,transparent 1px),
+                     linear-gradient(90deg,rgba(56,160,255,.045) 1px,transparent 1px);
+    background-size:60px 60px;
+    mask-image:radial-gradient(circle at 50% 42%,rgba(0,0,0,.9),transparent 78%);
+  }
+
+  /* ---------- header（三列网格，标题永不被两侧挤压） ---------- */
+  .hd{
+    display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:16px;
+    position:relative;z-index:2;min-width:0
+  }
+  /* 顶栏底部一条渐隐细线：把「抬头」和下面的一排指标分开，避免整条飘在空中 */
+  .hd::after{
+    content:"";position:absolute;left:0;right:0;bottom:-9px;height:1px;
+    background:linear-gradient(90deg,transparent,rgba(56,189,248,.22) 22%,rgba(56,189,248,.30) 50%,rgba(56,189,248,.22) 78%,transparent);
+  }
+  .hd-l{display:flex;align-items:center;gap:11px;font-size:13.5px;color:var(--t3);min-width:0;white-space:nowrap}
+  .hd-l .dot{width:6px;height:6px;border-radius:50%;background:var(--cy);box-shadow:0 0 8px var(--cy)}
+  .hd-l b{color:var(--t2);font-family:var(--num);font-weight:500;letter-spacing:.02em;font-size:13px}
+  .hd-l .src{margin-left:8px;padding-left:12px;border-left:1px solid var(--line-2);
+    overflow:hidden;text-overflow:ellipsis;font-size:11.8px}
+  .btn-ghost{
+    font-size:13px;color:var(--t2);background:rgba(56,160,255,.08);border:1px solid var(--line-2);
+    padding:4px 12px;border-radius:3px;cursor:pointer;font-family:inherit;letter-spacing:.04em;
+    white-space:nowrap;flex:0 0 auto;
+  }
+  .btn-ghost:hover{color:var(--cy);border-color:var(--cy)}
+  .title-wrap{display:flex;align-items:center;gap:12px;justify-self:center;min-width:0;flex:0 0 auto}
+  .ribbon{
+    position:relative;display:inline-block;padding:8px 48px;white-space:nowrap;
+    clip-path:polygon(18px 0,calc(100% - 18px) 0,100% 50%,calc(100% - 18px) 100%,18px 100%,0 50%);
+    background:linear-gradient(180deg,rgba(56,180,255,.20),rgba(20,60,110,.45));
+  }
+  .ribbon::after{
+    content:"";position:absolute;inset:1px;
+    clip-path:polygon(18px 0,calc(100% - 18px) 0,100% 50%,calc(100% - 18px) 100%,18px 100%,0 50%);
+    background:linear-gradient(180deg,rgba(4,10,20,.55),rgba(6,16,32,.85));
+  }
+  .ribbon span{
+    position:relative;z-index:2;font-size:25px;letter-spacing:.14em;color:#dff3ff;font-weight:600;
+    text-shadow:0 0 16px rgba(56,189,248,.7),0 0 34px rgba(56,189,248,.3);
+  }
+  /* 引导线落在左右两列内部、向标题收拢：把「状态 / 标题 / 操作」连成一条，顶栏不再是孤岛 */
+  .tick{flex:1 1 0;min-width:36px;height:1px;align-self:center;margin:0 2px}
+  .tick.l{background:linear-gradient(90deg,transparent,rgba(56,189,248,.55))}
+  .tick.r{background:linear-gradient(270deg,transparent,rgba(56,189,248,.55))}
+  .nav{display:flex;align-items:center;gap:6px;justify-self:stretch;min-width:0}
+  .nav .tick{order:-1;margin-right:6px}
+  .nav button{
+    font-size:13.5px;color:var(--t3);background:rgba(10,22,40,.7);border:1px solid var(--line);
+    padding:6px 14px;border-radius:3px;cursor:pointer;font-family:inherit;letter-spacing:.05em;
+    white-space:nowrap;transition:all .18s ease;
+  }
+  .nav button:hover{color:var(--t1)}
+  /* 「当前档位」是状态、不是召唤动作：原来填成高亮实心块，成了右上角第二个焦点，
+     与标题抢注意力。改成描边 + 指示点，重量降到标题之下 */
+  .nav button.on{
+    display:inline-flex;align-items:center;gap:6px;
+    color:#bfe7ff;background:rgba(56,189,248,.13);border-color:rgba(56,189,248,.5);
+    box-shadow:inset 0 0 14px rgba(56,189,248,.10)
+  }
+  .nav button.on::before{
+    content:"";width:5px;height:5px;border-radius:50%;background:var(--cy);
+    box-shadow:0 0 7px var(--cy);flex:0 0 auto
+  }
+
+  /* ---------- panel base ---------- */
+  .panel{
+    position:relative;background:var(--panel);border:1px solid var(--line);border-radius:4px;
+    padding:12px 14px;display:flex;flex-direction:column;min-height:0;overflow:hidden;
+  }
+  .panel::before,.panel::after{
+    content:"";position:absolute;width:9px;height:9px;border:1px solid rgba(56,189,248,.7);
+  }
+  .panel::before{left:-1px;top:-1px;border-right:0;border-bottom:0}
+  .panel::after{right:-1px;bottom:-1px;border-left:0;border-top:0}
+  .ph{display:flex;align-items:center;justify-content:space-between;gap:10px;flex:0 0 auto;margin-bottom:8px}
+  .ph h2{font-size:14px;font-weight:600;letter-spacing:.06em;color:#dceefc;display:flex;align-items:center;gap:7px;
+    white-space:nowrap;min-width:0}
+  .ph h2::before{content:"";width:3px;height:13px;background:linear-gradient(180deg,var(--cy),transparent);box-shadow:0 0 8px var(--cy)}
+  .ph .meta{font-size:12px;color:var(--t3);font-family:var(--num);letter-spacing:.02em}
+
+  /* ---------- kpi（左信息 / 右折线 各占一列，绝不重叠） ---------- */
+  .kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+  .kpi{
+    position:relative;background:linear-gradient(180deg,rgba(16,34,58,.9),rgba(9,18,32,.92));
+    border:1px solid var(--line);border-radius:4px;padding:11px 12px 10px;overflow:hidden;
+    display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:8px;align-items:center;
+  }
+  .kpi::before{content:"";position:absolute;left:0;top:0;width:100%;height:2px;
+    background:linear-gradient(90deg,transparent,rgba(56,189,248,.85),transparent)}
+  .kpi-main{display:flex;flex-direction:column;min-width:0}
+  .kpi .lab{font-size:13px;color:var(--t2);letter-spacing:.06em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .kpi .lab .real{color:#3ddc97;font-size:11.5px;letter-spacing:.02em}
+  .kpi .en{font-size:11px;color:var(--t3);letter-spacing:.16em;margin-top:2px;white-space:nowrap}
+  .kpi .main{margin-top:5px;display:flex;align-items:baseline;gap:6px;min-width:0}
+  .kpi .num{font-family:var(--num);font-size:30px;font-weight:600;line-height:1;color:#fff;
+    font-variant-numeric:tabular-nums;text-shadow:0 0 18px rgba(56,189,248,.35)}
+  .kpi .unit{font-size:12px;color:var(--t3);white-space:nowrap}
+  .kpi .sub{margin-top:6px;display:flex;align-items:center;gap:7px;font-size:12px;color:var(--t3);
+    white-space:nowrap;overflow:hidden}
+  .kpi .sub i{font-style:normal;font-family:var(--num);color:var(--t2)}
+  .kpi .sub .sp{width:1px;height:9px;background:var(--line-2);flex:0 0 auto}
+  .kpi-side{display:flex;flex-direction:column;align-items:flex-end;justify-content:center;gap:7px;min-width:0}
+  .kpi .spark{width:120px;height:42px;display:block;opacity:.95}
+  .kpi .badge{
+    font-size:10.5px;letter-spacing:.04em;white-space:nowrap;
+    color:var(--am);border:1px solid rgba(245,165,36,.4);background:rgba(245,165,36,.08);
+    padding:1px 5px;border-radius:2px
+  }
+  /* 4) 指标带权重递减：第一张是「总量入口」，依次变轻，眼睛自然从左扫到右再下沉 */
+  .kpi.k1{border-color:rgba(56,189,248,.32)}
+  .kpi.k1::before{
+    background:linear-gradient(90deg,rgba(56,189,248,.05),rgba(140,220,255,.95),rgba(56,189,248,.05));
+    height:2px
+  }
+  .kpi.k1 .num{font-size:33px}
+  .kpi.k2 .spark{opacity:.86}
+  .kpi.k3 .spark{opacity:.68}
+  .kpi.k4 .spark{opacity:.5}
+  .kpi.k4 .lab,.kpi.k4 .en{color:#8aa6c0}
+
+  /* ---------- grids ---------- */
+  .mid{display:grid;grid-template-columns:356px 1fr 352px;gap:12px;min-height:0}
+  .mid-l,.mid-r{display:grid;grid-template-rows:1fr 1fr;gap:12px;min-height:0}
+  .foot{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;min-height:0}
+
+  /* ---------- hero：第一版构图 —— 车铺满面板当背景，文字悬浮其上 ---------- */
+  /* 🔴 背景统一的关键：hero 用一档更实的底色（.90 而不是公共的 .72）。
+     公共 .panel 是半透明的，舞台左上/右下两盏角光会从中透进来 —— 同一块面板
+     左上偏青、中间发黑、右下偏蓝，这才是「中心区背景不统一」的根源。
+     铺成 .90 之后这盏角光基本被挡住，整块面板是一个色，标题压条才接得住。 */
+  .panel.hero{background:rgba(8,16,30,.90)}
+  .hero{padding:0;overflow:hidden;display:grid;grid-template-rows:auto minmax(0,1fr);gap:0}
+  /* 标题行 = 面板顶部的一条深色压条：文字永远坐在深底上，车身被它挡在下面。
+     压条比 --panel 再深一档、下缘 34px 渐隐到 0 —— 有底色但没有下边框，
+     所以不会出现「一条亮线把画面切成两半」的割裂感。 */
+  .hero-top{
+    position:relative;z-index:6;
+    display:flex;align-items:center;gap:10px;padding:11px 16px 10px;min-width:0
+  }
+  .hero-top::before{
+    content:"";position:absolute;left:0;right:0;top:0;bottom:-34px;z-index:-1;pointer-events:none;
+    background:linear-gradient(180deg,
+      rgba(5,12,23,.985) 0%,
+      rgba(5,12,23,.965) 44%,
+      rgba(5,12,23,.84) 66%,
+      rgba(5,12,23,.42) 85%,
+      rgba(5,12,23,0) 100%);
+  }
+  .hero-top .no{
+    font-family:var(--num);font-size:13px;font-weight:700;color:#1a1205;letter-spacing:.08em;
+    background:linear-gradient(180deg,#ffe08a,#f5a524);padding:2px 8px;border-radius:2px;
+    box-shadow:0 0 16px rgba(245,165,36,.4);flex:0 0 auto
+  }
+  .hero-top .ht{font-size:13.5px;color:#dceefc;letter-spacing:.1em;white-space:nowrap}
+  .hero-top .ht-line{flex:1;height:1px;background:linear-gradient(90deg,rgba(56,189,248,.5),transparent);min-width:12px}
+  .hero-top .ht-meta{font-size:12px;color:var(--t3);font-family:var(--num);letter-spacing:.04em;white-space:nowrap;flex:0 0 auto}
+  .hero-top .no.muted{color:#7f9cb6;background:none;border:1px dashed rgba(140,180,215,.4);
+    box-shadow:none;font-weight:500}
+  /* hero 也有编号，但用中性色，避免和琥珀 NO.1 抢 */
+  .hero-top .hx{
+    font-family:var(--num);font-size:10.5px;letter-spacing:.04em;line-height:1.25;flex:0 0 auto;
+    color:rgba(120,200,245,.85);background:rgba(56,189,248,.07);
+    border:1px solid rgba(56,189,248,.22);border-radius:1px;padding:1px 4px
+  }
+
+  .hero-body{position:relative;padding:0;min-height:0;display:block}
+
+  /* 车型信息：悬浮在车的左下方（第一版位置），带一层向左下收拢的暗坡保证可读 */
+  .hero-info{
+    position:absolute;left:16px;bottom:10px;z-index:5;
+    display:flex;align-items:flex-end;gap:18px;padding:10px 30px 10px 10px
+  }
+  .hero-info::before{
+    content:"";position:absolute;left:-24px;bottom:-14px;right:-30px;top:-46px;
+    background:
+      radial-gradient(118% 92% at 0% 100%,rgba(3,7,14,.97),rgba(3,7,14,.82) 42%,rgba(3,7,14,.34) 68%,rgba(3,7,14,0) 88%);
+    z-index:-1;pointer-events:none
+  }
+  .hi-name{min-width:0;flex:0 0 auto;padding-left:12px;border-left:2px solid rgba(56,189,248,.6)}
+  .hi-name b{font-size:29px;font-weight:600;letter-spacing:.02em;color:#fff;display:block;line-height:1.08;
+    text-shadow:0 0 24px rgba(56,189,248,.55),0 2px 10px rgba(0,0,0,.7);white-space:nowrap}
+  .hi-name i{font-style:normal;font-size:12.5px;color:var(--t2);letter-spacing:.06em;
+    display:block;margin-top:4px;white-space:nowrap}
+  .hi-chips{display:flex;gap:8px;padding-bottom:5px;min-width:0;flex-wrap:nowrap}
+  .hi-chips span{
+    font-size:12px;color:#cfe6f8;border:1px solid var(--line-2);
+    background:rgba(6,16,30,.72);padding:3px 9px;border-radius:2px;letter-spacing:.03em;white-space:nowrap
+  }
+  .hi-chips b{color:var(--cy);font-family:var(--num);font-weight:600}
+
+  /* 中：舞台铺满整个面板，车是背景层 */
+  .hero-stage{position:absolute;inset:0;display:block;isolation:isolate}
+  .car-box{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+  .stg-glow{
+    position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);
+    width:min(720px,88%);height:72%;border-radius:50%;pointer-events:none;
+    background:radial-gradient(closest-side,rgba(56,189,248,.17),rgba(56,120,255,.06) 56%,transparent 76%);
+  }
+  /* 车底接触影：让车「站」在台上，而不是浮着 */
+  .stg-shadow{
+    position:absolute;left:50%;bottom:6%;transform:translateX(-50%);
+    width:58%;height:26px;pointer-events:none;
+    background:radial-gradient(closest-side,rgba(0,0,0,.72),rgba(0,0,0,.35) 55%,transparent 78%);
+    filter:blur(2px);
+  }
+  .stg-floor{
+    position:absolute;left:-4%;right:-4%;bottom:2px;height:34%;pointer-events:none;
+    background-image:
+      repeating-linear-gradient(90deg,rgba(56,189,248,.22) 0 1px,transparent 1px 44px),
+      repeating-linear-gradient(0deg,rgba(56,189,248,.16) 0 1px,transparent 1px 26px);
+    transform:perspective(420px) rotateX(64deg);transform-origin:bottom center;
+    -webkit-mask-image:radial-gradient(ellipse at 50% 100%,#000 10%,transparent 72%);
+            mask-image:radial-gradient(ellipse at 50% 100%,#000 10%,transparent 72%);
+    opacity:.7
+  }
+  .stg-ring{
+    position:absolute;left:50%;bottom:9%;transform:translate(-50%,0);
+    width:78%;height:74px;border:1px solid rgba(56,189,248,.28);border-radius:50%;pointer-events:none
+  }
+  .stg-ring.r2{width:96%;height:102px;border-style:dashed;border-color:rgba(56,189,248,.16)}
+  /* 车 = 背景层：撑满面板高度，收到 90% 并稍往下，让车顶不贴标题线 */
+  .stg-box{
+    position:relative;display:flex;align-items:center;justify-content:center;
+    height:100%;transform:scale(.87) translateY(6px) translateX(-12px);transform-origin:50% 50%
+  }
+  .hero-car{
+    height:100%;width:auto;max-width:none;display:block;object-fit:contain;
+    filter:drop-shadow(0 20px 26px rgba(0,0,0,.78)) drop-shadow(0 0 26px rgba(56,189,248,.2));
+  }
+  .stg-vignette{
+    position:absolute;inset:0;pointer-events:none;
+    background:radial-gradient(ellipse 58% 54% at 50% 46%,transparent 38%,rgba(3,7,14,.72) 100%);
+  }
+  .stg-ruler{
+    position:absolute;left:10%;right:10%;bottom:4px;height:8px;pointer-events:none;opacity:.8;
+    background:repeating-linear-gradient(90deg,rgba(56,189,248,.55) 0 1px,transparent 1px 11px);
+    -webkit-mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent);
+            mask-image:linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent);
+  }
+  .car-tint{
+    position:absolute;inset:0;pointer-events:none;
+    background:var(--tint-color);
+    mix-blend-mode:var(--tint-mode);
+    opacity:var(--tint-op);
+    -webkit-mask-image:var(--tint-mask);mask-image:var(--tint-mask);
+    -webkit-mask-size:100% 100%;mask-size:100% 100%;
+    -webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;
+    -webkit-mask-position:center;mask-position:center;
+    -webkit-mask-mode:alpha;mask-mode:alpha;
+  }
+  /* 扫描光带：挂在整块面板上（不是车舞台），能一路扫过标题行。
+     🔴 上边缘必须有羽化 —— 旧版 0% 就给到 .105 的不透明度，等于在面板上放了一块
+        没有渐变的半透明矩形，上沿是一条 1px 亮线，看着就是「一块板盖在画面上」。
+     现在拆成两层，都挂在 i 里跟着同一个 keyframes 平移：
+       ① i::before 柔光带：上下两端都淡到 0，峰值不在边上（62% 处），没有硬边
+       ② i::after  激光前缘：1.5px 的细线，贴在峰值上方，用来指示扫描方向 */
+  /* z-index 4：光带在车之上、在标题压条(6)与右侧数据卡(5)之下 ——
+     这样光带依然从面板顶边一路扫到底，但不会把标题文字和数字泡白，
+     标题区永远落在深底上。 */
+  .hero-scan{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:4}
+  .hero-scan i{
+    position:absolute;left:-6%;right:-6%;top:0;height:24%;display:block;
+    animation:scanSweep 8.4s cubic-bezier(.42,0,.58,1) infinite;
+    will-change:transform,opacity
+  }
+  .hero-scan i::before{
+    content:"";position:absolute;inset:0;
+    background:linear-gradient(180deg,
+      rgba(56,189,248,0)    0%,
+      rgba(56,189,248,.008) 14%,
+      rgba(56,189,248,.030) 38%,
+      rgba(56,189,248,.064) 58%,
+      rgba(56,189,248,.080) 64%,
+      rgba(56,189,248,.040) 80%,
+      rgba(56,189,248,.010) 94%,
+      rgba(56,189,248,0)   100%);
+  }
+  .hero-scan i::after{
+    content:"";position:absolute;left:0;right:0;top:63%;height:1.5px;
+    background:linear-gradient(90deg,
+      transparent 0%,rgba(140,238,255,.20) 10%,rgba(196,250,255,.68) 50%,
+      rgba(140,238,255,.20) 90%,transparent 100%);
+    box-shadow:0 0 8px 1px rgba(56,189,248,.26),0 0 20px 2px rgba(56,189,248,.09)
+  }
+  @keyframes scanSweep{
+    0%{transform:translateY(-118%);opacity:0}
+    9%{opacity:1}
+    90%{opacity:1}
+    100%{transform:translateY(430%);opacity:0}
+  }
+  .brk{position:absolute;width:14px;height:14px;border:1px solid rgba(56,189,248,.7);pointer-events:none;z-index:3}
+  .brk.tl{left:0;top:0;border-right:0;border-bottom:0}
+  .brk.tr{right:0;top:0;border-left:0;border-bottom:0}
+  .brk.bl{left:0;bottom:0;border-right:0;border-top:0}
+  .brk.br{right:0;bottom:0;border-left:0;border-top:0}
+
+  /* 右：业绩悬浮在车的右上方（第一版位置），只留三块，第一块加亮 */
+  .hero-stats{
+    position:absolute;right:14px;top:14px;z-index:5;
+    width:170px;display:grid;gap:8px;min-width:0
+  }
+  .hs{background:rgba(6,15,28,.84);border:1px solid var(--line);padding:7px 10px;border-radius:3px;min-width:0;
+    backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+  .hero-stats .hs:first-child{border-color:rgba(56,189,248,.34);background:rgba(11,26,46,.9)}
+  .hero-stats .hs:first-child .v{font-size:20px}
+  .hs .k{font-size:11.5px;color:var(--t3);letter-spacing:.06em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .hs .v{font-family:var(--num);font-size:18px;color:#fff;margin-top:2px;white-space:nowrap;
+    font-variant-numeric:tabular-nums}
+  .hs .v em{font-size:12px;font-style:normal;color:var(--t3);margin-left:4px}
+  .hs .d{font-family:var(--num);font-size:12px;margin-top:2px;color:var(--rd);white-space:nowrap}
+  .hs .d.g{color:#3ddc97}
+
+  /* ---------- brand bars / tables ---------- */
+  .brows{flex:1;display:flex;flex-direction:column;justify-content:space-between;min-height:0}
+  .brow{display:grid;grid-template-columns:18px 78px 1fr 54px;align-items:center;gap:8px;flex:1;min-height:0}
+  .brow .rk{font-family:var(--num);font-size:11.5px;color:var(--t3);text-align:center}
+  .brow .nm{font-size:12px;color:var(--t1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .brow .tr{height:7px;background:rgba(255,255,255,.06);border-radius:1px;overflow:hidden}
+  /* 三段堆积：纯电 / 混动 / 燃油，去掉了段间缝隙 —— 一条杠就是一个品牌，
+     段宽就是动力结构占比，条形总长 = 该品牌总销量 */
+  .brow .tr .stk{
+    display:flex;height:100%;width:0;border-radius:1px;overflow:hidden;opacity:var(--o,1);
+    transition:width .7s cubic-bezier(.22,1,.36,1)
+  }
+  .brow .tr .stk i{display:block;height:100%;flex:0 0 auto}
+  .brow .tr .stk i.ev{background:linear-gradient(90deg,rgba(34,211,238,.55),#38bdf8)}
+  .brow .tr .stk i.hev{background:linear-gradient(90deg,rgba(139,124,246,.95),#a78bfa)}
+  .brow .tr .stk i.ice{background:linear-gradient(90deg,rgba(71,99,128,.95),#7d97b1)}
+  .brow .vv{font-family:var(--num);font-size:12px;color:var(--t2);text-align:right}
+  .brow.lead .nm{color:#eaf6ff;font-weight:600}
+  .brow.lead .vv{color:#eaf6ff;font-weight:600}
+  .brow.lead .tr{background:rgba(56,189,248,.10)}
+  .brow.lead .tr .stk{box-shadow:0 0 9px rgba(56,189,248,.42)}
+  .ready .brow .tr .stk{width:var(--w)}
+
+  /* 三段图例：放在标题下面一行，比塞进标题里清楚 */
+  .blegend{display:flex;align-items:center;gap:12px;flex:0 0 auto;margin:-1px 0 7px;font-size:11.5px;color:var(--t3)}
+  .blegend span{display:flex;align-items:center;gap:4px;white-space:nowrap;letter-spacing:.02em}
+  .blegend i{width:7px;height:7px;border-radius:1px;display:block;flex:0 0 auto}
+  .blegend i.ev{background:linear-gradient(180deg,#22d3ee,#38bdf8)}
+  .blegend i.hev{background:linear-gradient(180deg,#a78bfa,#8b8cf0)}
+  .blegend i.ice{background:linear-gradient(180deg,#8aa6c0,#3b556e)}
+
+  .tbl{flex:1;min-height:0;display:flex;flex-direction:column}
+  .tbl-h{
+    display:grid;grid-template-columns:24px 96px 1fr 92px 92px 92px;gap:10px;
+    font-size:11.5px;color:var(--t3);letter-spacing:.06em;padding-bottom:6px;
+    border-bottom:1px solid rgba(56,160,255,.14);flex:0 0 auto
+  }
+  .tbl-h span:nth-child(4),.tbl-h span:nth-child(5),.tbl-h span:nth-child(6){text-align:right}
+  .mlist{flex:1;display:flex;flex-direction:column;justify-content:space-between;min-height:0}
+  /* 筛完只剩一两行时不能让单行被拉成半面板高 */
+  .mlist.sparse{justify-content:flex-start}
+  .mlist.sparse .mrow{flex:0 0 auto;min-height:56px}
+  /* 筛完只剩几行时，用一行说明把「为什么空」讲清楚，而不是留一块白 */
+  .tbl-note{margin-top:auto;padding-top:9px;font-size:11.5px;color:var(--t3);
+    border-top:1px solid rgba(56,160,255,.1);letter-spacing:.02em}
+  .mrow{
+    display:grid;grid-template-columns:24px 96px 1fr 92px 92px 92px;align-items:center;gap:10px;
+    flex:1;min-height:0;font-size:13px
+  }
+  .mrow+.mrow{border-top:1px solid rgba(56,160,255,.08)}
+  /* 第一名是表格的入口：加一条左侧琥珀脊 + 微底，其余行保持素面 */
+  .mrow:first-child{
+    background:linear-gradient(90deg,rgba(245,165,36,.07),transparent 72%);
+    box-shadow:inset 2px 0 0 rgba(245,165,36,.75)
+  }
+  .mrow .md{font-family:var(--num);font-size:12px;color:var(--t3);text-align:center}
+  .mrow .md.top{color:#061626;background:linear-gradient(180deg,#ffe08a,#f5a524);border-radius:2px;font-weight:700;padding:1px 0}
+  .mrow .th{height:44px;display:flex;align-items:center;justify-content:center}
+  .mrow .th img{max-height:42px;max-width:86px;object-fit:contain;
+    filter:drop-shadow(0 3px 6px rgba(0,0,0,.6)) brightness(1.06) contrast(1.02)}
+  .mrow .nm2{line-height:1.35;white-space:nowrap;overflow:hidden}
+  .mrow .nm2 b{font-weight:500;font-size:13px}
+  .mrow .nm2 small{display:block;color:var(--t3);font-size:12px}
+  .mrow .pr{font-family:var(--num);font-size:13px;color:var(--t2);text-align:right}
+  .mrow .sv{font-family:var(--num);font-size:13.5px;color:var(--cy);text-align:right}
+  .mrow .sl{font-family:var(--num);font-size:13px;color:var(--am);text-align:right}
+
+  /* ---------- svg wrappers ---------- */
+  .cv{flex:1;min-height:0;position:relative}
+  .cv svg{display:block;width:100%;height:100%}
+  .tip{
+    position:absolute;pointer-events:none;opacity:0;transition:opacity .12s ease;
+    background:rgba(6,16,30,.96);border:1px solid var(--line-2);border-radius:3px;
+    padding:6px 9px;font-size:12px;line-height:1.6;color:var(--t2);white-space:nowrap;z-index:9;
+    box-shadow:0 10px 24px rgba(0,0,0,.6)
+  }
+  .tip b{color:#fff;font-family:var(--num)}
+
+  .legend{display:flex;flex-direction:column;justify-content:space-between;gap:2px;font-size:12px;color:var(--t2)}
+  /* 底部面板更高、条目更少：space-between 会把图例拉得稀稀拉拉，改成紧凑居中的一列 */
+  .foot .legend{justify-content:center;gap:13px}
+  .legend div{display:flex;align-items:center;gap:6px}
+  .legend i{width:7px;height:7px;border-radius:1px;flex:0 0 auto}
+  .legend span{margin-left:auto;font-family:var(--num);color:var(--t3)}
+  .legend div.lead{color:#eaf6ff;font-weight:600}
+  .legend div.lead span{color:#bfe7ff}
+
+  /* 双轴图内嵌图例：先告诉眼睛两条标记各是什么，再读图 */
+  .lg2{display:flex;align-items:center;gap:11px;font-size:11.5px;color:var(--t3);letter-spacing:.02em}
+  .lg2 span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+  .lg2 i{display:block;flex:0 0 auto}
+  .lg2 i.b{width:8px;height:8px;border-radius:1px;background:linear-gradient(180deg,#38bdf8,#1e6fa8)}
+  .lg2 i.l{width:10px;height:2px;border-radius:1px;background:#f5a524}
+
+  .split{flex:1;display:flex;gap:10px;min-height:0}
+  .split .rose-wrap{position:relative;width:56%;min-height:0}
+  .split .legend{width:44%;padding-top:2px}
+
+  .note{font-size:11.5px;color:var(--t3);letter-spacing:.02em;flex:0 0 auto;margin-top:4px}
+
+  /* ============================================================
+     视觉动线（本段全部为「引导视线」而写，不承担信息）
+     ------------------------------------------------------------
+     路径：标题 → ①总量带（左→右递减）→ 左列「结构」→ 中「焦点」
+           → 右列「趋势」→ 底部「归因」（三级降权，收尾）
+     ============================================================ */
+
+  /* 1) 左侧阅读脊：三段竖向刻度，标出三个叙事段落。绝对定位，不占网格单元 */
+  .kpis,.mid,.foot{position:relative}
+  .spine::before{
+    content:"";position:absolute;left:-13px;top:1px;bottom:1px;width:2px;pointer-events:none;
+    background:linear-gradient(180deg,rgba(56,189,248,.62),rgba(56,189,248,.04));
+  }
+  .spine::after{
+    content:"";position:absolute;left:-16px;top:0;width:8px;height:1px;pointer-events:none;
+    background:rgba(56,189,248,.62);
+  }
+
+  /* 2) 面板编号：把「该先看谁」写在标题里 */
+  .ph h2 .idx{
+    font-family:var(--num);font-size:10.5px;font-weight:500;letter-spacing:.04em;
+    color:rgba(120,200,245,.85);background:rgba(56,189,248,.07);
+    border:1px solid rgba(56,189,248,.22);border-radius:1px;padding:1px 4px;line-height:1.25;
+    flex:0 0 auto;
+  }
+
+  /* 3) 三级权重：t1 锚点 / t2 主体 / t3 附录。靠边框、标题字号、括号角标三处同时降级 */
+  .panel.t1{border-color:rgba(56,189,248,.30)}
+  .panel.t1 .ph h2{font-size:15px;color:#eaf6ff}
+  .panel.t2 .ph h2{font-size:13.5px;color:#d3e6f6}
+  .panel.t3{background:rgba(9,19,35,.58);border-color:rgba(56,160,255,.10)}
+  .panel.t3 .ph h2{font-size:13px;color:#c2d6e7}
+  .panel.t3::before,.panel.t3::after{opacity:.4}
+  .panel.t3 .ph .meta{color:#617f9c}
+  /* 附录层（底部三块）的图形整体降一档亮度：边框降级还不够，
+     雷达和环形的高饱和填充仍会跟中部抢焦点 */
+  .foot .panel svg{opacity:.86}
+
+  /* ============================================================
+     交互层（数据联动 / 按钮功能）
+     ============================================================ */
+
+  /* 1) 可点击条目：必须看得出「能点」，否则联动等于不存在 */
+  .brow,.mrow,#rose-legend div,#price-legend div{cursor:pointer;
+    transition:opacity .18s ease,background .18s ease,color .18s ease}
+  .brow:hover,.mrow:hover{background:rgba(56,189,248,.07)}
+  #rose-legend div:hover,#price-legend div:hover{color:#eaf6ff}
+  /* 2) 联动降亮：没被选中的一律压到 26%，被选中的保持全亮 */
+  .is-dim{opacity:.26}
+  .is-dim2{opacity:.42}
+  .brow.sel .nm,.brow.sel .vv{color:#fff}
+  .brow.sel .tr{background:rgba(56,189,248,.14)}
+  .mrow.sel{background:linear-gradient(90deg,rgba(56,189,248,.12),transparent 72%);
+    box-shadow:inset 2px 0 0 #7fd4ff}
+
+  /* 3) 周期与筛选状态：可逆性是联动的底线 —— 永远给出「现在被筛了什么」和「怎么撤销」 */
+  .period{
+    font-family:var(--num);font-size:12px;color:#9fc4e0;letter-spacing:.02em;
+    border:1px solid rgba(56,189,248,.28);background:rgba(56,189,248,.08);
+    border-radius:2px;padding:2px 7px;flex:0 0 auto;white-space:nowrap
+  }
+  .period.est{color:#f5c46b;border-color:rgba(245,165,36,.4);background:rgba(245,165,36,.08)}
+  .fchip{
+    display:none;align-items:center;gap:8px;flex:0 0 auto;white-space:nowrap;
+    font-size:13px;color:#bfe7ff;background:rgba(56,189,248,.16);
+    border:1px solid rgba(56,189,248,.5);border-radius:3px;padding:3px 9px;cursor:pointer
+  }
+  .fchip.on{display:inline-flex}
+  .fchip b{color:#fff;font-weight:600}
+  .fchip em{font-style:normal;color:#8fb8d6}
+
+  /* 4) 空态：筛出 0 条时不能留一块白板 */
+  .empty{
+    flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+    font-size:12px;color:var(--t3);text-align:center;line-height:1.7
+  }
+  .empty b{color:var(--t2);font-weight:500}
+  .cv-note{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);white-space:nowrap;
+    font-size:12px;color:#9fc0d8;pointer-events:none;letter-spacing:.02em;
+    background:rgba(6,14,26,.92);border:1px solid rgba(56,160,255,.22);border-radius:2px;padding:4px 10px}
+
+  /* 5) 明细视图：不是弹窗，是大屏的第二/第三屏 —— 和大屏同一块 1920×1080 画布、
+     同一套底色/网格/边距。两块表各占一「页」（.ov-pg）：屏幕上一次只显示一块，
+     打印时两块各自 page-break，导出就是 大屏 / 车型明细 / 品牌明细 三页。 */
+  .ov{position:absolute;inset:0;z-index:30;display:none}
+  .ov.on{display:block}
+  .ov-pg{
+    position:absolute;inset:0;display:none;flex-direction:column;
+    padding:14px 16px 10px;
+    background:
+      radial-gradient(940px 560px at 4% -8%,rgba(34,211,238,.14),transparent 60%),
+      radial-gradient(1180px 700px at 96% 112%,rgba(56,120,255,.15),transparent 62%),
+      var(--bg);
+  }
+  .ov-pg.on{display:flex}
+  .ov-pg > *{position:relative;z-index:1}
+  .ov-pg::before{          /* 和大屏同一张 60px 细网格，切换时底纹不跳 */
+    content:"";position:absolute;inset:0;z-index:0;pointer-events:none;
+    background-image:linear-gradient(rgba(56,160,255,.045) 1px,transparent 1px),
+                     linear-gradient(90deg,rgba(56,160,255,.045) 1px,transparent 1px);
+    background-size:60px 60px;
+    mask-image:radial-gradient(circle at 50% 42%,rgba(0,0,0,.9),transparent 78%);
+  }
+
+  /* ---------- 打印 / 导出 PDF ----------
+     一次打印 = 大屏 1 页 + 车型明细 1 页 + 品牌明细 1 页，共 3 页。
+     页面尺寸按 1920×1080 CSS px 换算成 mm（96dpi：1920px=508mm，1080px=285.75mm），
+     这样打印出来是 1:1，不会出现缩放导致的文字错行。 */
+  .ov-wrap{width:100%;max-width:none;height:100%;margin:0;min-height:0;
+    display:flex;flex-direction:column}
+  /* 顶栏 = 大屏顶栏的三列复刻（1fr auto 1fr，62px 高，中间同一枚 ribbon）。
+     这样 大屏 ↔ 明细 切换时，顶栏那一条纹丝不动，只有它下面的内容换掉 —— 不像跳转。 */
+  .ov-hd{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:16px;
+    flex:0 0 auto;height:62px;padding:0}
+  .ov-hl{display:flex;align-items:center;gap:10px;min-width:0;white-space:nowrap}
+  .ov-hr{display:flex;align-items:center;justify-content:flex-end;gap:8px;min-width:0}
+  .ov-hd .tag{font-family:var(--num);font-size:12px;color:var(--t3);letter-spacing:.03em;white-space:nowrap;
+    overflow:hidden;text-overflow:ellipsis}
+  .ov-idx{
+    font-family:var(--num);font-size:10.5px;letter-spacing:.06em;line-height:1.25;flex:0 0 auto;
+    color:rgba(120,200,245,.85);background:rgba(56,189,248,.07);
+    border:1px solid rgba(56,189,248,.22);border-radius:1px;padding:2px 5px
+  }
+  .ov-close{
+    font-size:12.5px;color:var(--t2);background:rgba(56,160,255,.1);border:1px solid var(--line-2);
+    padding:4px 12px;border-radius:3px;cursor:pointer;font-family:inherit;white-space:nowrap
+  }
+  .ov-close:hover{color:#fff;border-color:var(--cy)}
+  .ov-body{
+    flex:1;min-height:0;display:flex;flex-direction:column;padding:10px 18px 8px;
+    margin-top:15px;background:rgba(9,18,32,.62);border:1px solid var(--line);
+    border-radius:4px;overflow-y:auto;overflow-x:hidden;
+    /* 只有窗口窄到装不下才出滚动条。出也只是一条 6px 暗蓝细线，
+       不再是 Windows 那条亮灰粗轨 —— 那是唯一的「扎眼」来源 */
+    scrollbar-width:thin;scrollbar-color:rgba(56,189,248,.18) transparent
+  }
+  .ov-body::-webkit-scrollbar{width:6px;height:6px}
+  .ov-body::-webkit-scrollbar-track{background:transparent;border:0}
+  .ov-body::-webkit-scrollbar-thumb{background:rgba(56,189,248,.16);border-radius:3px;
+    border:0;box-shadow:none}
+  .ov-body::-webkit-scrollbar-thumb:hover{background:rgba(56,189,248,.42)}
+  .ov-body::-webkit-scrollbar-corner{background:transparent}
+  /* 页面级兜底：任何出现滚动条的地方都同一套细暗皮肤 */
+  ::-webkit-scrollbar{width:6px;height:6px}
+  ::-webkit-scrollbar-track{background:transparent}
+  ::-webkit-scrollbar-thumb{background:rgba(56,189,248,.16);border-radius:3px}
+  ::-webkit-scrollbar-thumb:hover{background:rgba(56,189,248,.40)}
+  /* 汇总条 = 大屏那一排指标卡本身（同一个 .kpi 组件、同一套折线图与角标）：
+     高度钉 120px、上方 15px 间距，位置与大屏 KPI 行完全对齐，切视图时这排卡不动。 */
+  .ov-sum{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;flex:0 0 auto;
+    margin-top:15px;height:120px}
+
+  /* 两张明细表各自列数不同（车型 8 列 / 品牌 7 列，不强行拉齐列数），
+     但**条形图的起点和终点必须对齐**：左段（条形左边所有列 + 间距）= 616，
+     右段（条形右边两列 + 间距）= 252，两表相同。
+     车型：40+236+84+96+104 + 4×14 = 616
+     品牌：40+300+110+124    + 3×14 = 616   ✓ */
+  .ov-tbl,.ov-row{display:grid;gap:0 14px;align-items:center}
+  .ov-tbl.m,.ov-row.m{grid-template-columns:40px 236px 84px 96px 104px minmax(0,1fr) 108px 116px}
+  .ov-tbl.b,.ov-row.b{grid-template-columns:40px 300px 110px 124px minmax(0,1fr) 108px 116px}
+  .ov-tbl .num{text-align:right}
+  /* 名称格：主名 + 一句归属/结构小字，同一行基线对齐（两行会把行高顶起来，23 行就装不下了） */
+  .ov-row .n{display:flex;align-items:baseline;gap:7px;min-width:0}
+  .ov-row .n b{font-size:13.5px;color:#eaf6ff;font-weight:500;white-space:nowrap}
+  .ov-row .n i{font-style:normal;font-size:11.5px;color:#7f9db9;letter-spacing:.02em;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ov-row .bar{height:9px;background:rgba(255,255,255,.05);border-radius:1px;overflow:hidden}
+  .ov-row .bar i{display:block;height:100%;border-radius:1px;
+    background:linear-gradient(90deg,rgba(34,211,238,.4),#38bdf8)}
+  .ov-row.lead .bar i{background:linear-gradient(90deg,#22d3ee,#8fe2ff);box-shadow:0 0 10px rgba(56,189,248,.5)}
+  .ov-row.lead .n{color:#fff}
+  .ov-tbl{font-size:12px;color:#7f9db9;letter-spacing:.05em;padding-bottom:4px;
+    border-bottom:1px solid rgba(56,160,255,.18);position:sticky;top:0;background:#0a1524;z-index:2}
+  /* 分区标题：左边是表名 + 一行小计，右边是这张表的 CSV 导出 */
+  .ov-sec{display:flex;align-items:center;gap:10px;flex:0 0 auto;height:28px;margin:2px 0 0;
+    font-size:13px;color:#eaf6ff;letter-spacing:.06em}
+  .ov-sec b{font-weight:600;display:flex;align-items:center;gap:7px}
+  .ov-sec b::before{content:"";width:3px;height:11px;background:linear-gradient(180deg,var(--cy),transparent);box-shadow:0 0 8px var(--cy)}
+  .ov-sec span{font-family:var(--num);font-size:11.5px;color:#7f9db9;letter-spacing:.02em;white-space:nowrap}
+  .ov-sec .sp{flex:1}
+  .ov-csvbtn{
+    font-size:12px;color:var(--t2);background:rgba(56,160,255,.08);border:1px solid var(--line);
+    padding:3px 10px;border-radius:2px;cursor:pointer;font-family:inherit;white-space:nowrap
+  }
+  .ov-csvbtn:hover{color:#fff;border-color:var(--cy)}
+  /* 行高统一 42px：车型页 6 行、品牌页 17 行，同一个数 —— 切页时行高不跳。
+     42 而不是 44：17 行 + 分区标题 + 表头算下来要给容器留 ~34px 余量。
+     卡在「刚好装下」时，任何机器的字体度量差 1px 就会蹦出滚动条。 */
+  .ov-row{font-size:13px;color:var(--t2);padding:0;height:42px;flex:0 0 auto;
+    border-bottom:1px solid rgba(56,160,255,.07)}
+  .ov-row .type{font-size:12px;color:var(--t2);white-space:nowrap}
+  .ov-row:hover{background:rgba(56,189,248,.05)}
+  .ov-row .n{color:#eaf6ff;font-weight:500}
+  .ov-row .num{font-family:var(--num);text-align:right;font-variant-numeric:tabular-nums}
+  .ov-row .cy{color:var(--cy)}
+  .ov-row .am{color:var(--am)}
+  .ov-row .rk{font-family:var(--num);color:#7f9db9;text-align:center}
+  .ov-foot{flex:0 0 auto;padding-top:12px;font-size:11.5px;color:var(--t3);display:flex;justify-content:space-between}
+  .ov-tabs{display:flex;gap:8px}
+  .ov-tabs button{
+    font-size:12px;color:var(--t3);background:transparent;border:1px solid var(--line);
+    padding:3px 11px;border-radius:2px;cursor:pointer;font-family:inherit
+  }
+  .ov-tabs button.on{color:#bfe7ff;border-color:rgba(56,189,248,.5);background:rgba(56,189,248,.12)}
+
+  @media print{
+    @page{size:508mm 285.75mm;margin:0}
+    html,body{
+      width:1920px;height:auto!important;margin:0!important;background:#050b14!important;
+      -webkit-print-color-adjust:exact;print-color-adjust:exact
+    }
+    /* 大屏页：把网格行钉回设计值（高度 auto 时 1fr 会塌成内容高，整页比 1080 高十几 px，
+       就会在明细页后面蹭出一张空白第三页）。
+       62+120+450+350+14 + 4×15gap + 24 padding = 1080 */
+    #stage{
+      position:static!important;transform:none!important;
+      width:1920px!important;height:auto!important;overflow:visible!important;
+      display:grid!important;grid-template-rows:62px 120px 450px 350px 14px!important;
+      gap:15px 12px!important;padding:14px 16px 0!important
+    }
+    .nav,.btn-ghost,.ov-close,.ov-csvbtn,.ov-tabs,#refresh,.hero-scan{display:none!important}
+
+    /* 明细：两块表 = 2 个 .ov-pg，各自另起一页 —— 导出固定 3 页（大屏 / 车型明细 / 品牌明细） */
+    .ov{
+      display:block!important;position:static!important;inset:auto!important;
+      width:1920px;height:auto!important;overflow:visible!important;padding:0!important;background:none
+    }
+    .ov-pg{
+      display:flex!important;position:static!important;inset:auto!important;
+      width:1920px;height:1070px;overflow:hidden;padding:46px 72px 36px;
+      page-break-before:always;break-before:page;justify-content:flex-start
+    }
+    .ov-pg::before{display:none}        /* 纸上不要那层网格 */
+    .ov-hd{height:auto;padding:0 0 16px;border-bottom:1px solid rgba(56,160,255,.2)}
+    .ov-idx{display:none!important}     /* 页面上那枚「明细」小标是屏幕上的导航提示，纸上不要 */
+    .ov-hd .title-wrap .tick{display:none}
+    .ov-hd .ribbon{padding:5px 30px}
+    .ov-hd .ribbon span{font-size:22px}
+    .ov-hl .tag{font-size:13px}
+    .ov-hd .tag{font-size:13px}
+    .ov-sum{gap:16px;margin-top:20px}
+    .ov-sum .k{font-size:13px}
+    .ov-sum b{font-size:27px}
+    .ov-sum b em{font-size:13px}
+    .ov-body{flex:1;display:flex;flex-direction:column;overflow:hidden;margin-top:20px}
+    .ov-body.few{justify-content:flex-start}   /* 纸上不要居中，行要撑满整页 */
+    .ov-row .type{font-size:13px}
+    .ov-row .n i{font-size:13px}
+    .ov-tbl{flex:0 0 auto;font-size:13.5px;padding-bottom:14px}
+    .ov-row{flex:1;height:auto;min-height:0;max-height:none;font-size:15px;padding:0;border-bottom:1px solid rgba(56,160,255,.1)}
+    .ov-row .bar{height:18px}          /* 打印时行被拉高，条形也得跟着变粗，不然像一根悬空细线 */
+    .ov-row .n{font-size:16px}
+    .ov-row .num{font-size:15px}
+    .ov-foot{margin-top:16px;font-size:12.5px}
+    .ov-close{display:none!important}
+
+    .panel,.kpi,.hs,.ov-sum>div{break-inside:avoid}
+    *{animation:none!important;transition:none!important}
+  }
+
+
+/* ── 看板系列共用件 ── */
+.br{margin-bottom:7px}
+.br:last-child{margin-bottom:0}
+.br-t{display:flex;align-items:baseline;justify-content:space-between;gap:8px;
+  font-size:12px;color:#bcd3e8;margin-bottom:4px}
+.br-t b{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.br-t span{font-family:var(--num);font-size:12px;color:#8fb3d2;white-space:nowrap;flex:0 0 auto}
+.br-t span i{font-style:normal;color:var(--t3);margin-left:6px;font-size:11.5px}
+.br-b{display:block;position:relative;height:6px;border-radius:2px;background:rgba(56,160,255,.09)}
+.br-b i{position:absolute;left:0;top:0;bottom:0;border-radius:2px;transition:width .9s cubic-bezier(.16,1,.3,1)}
+.br-b b{position:absolute;top:-3px;bottom:-3px;width:1.5px;background:rgba(245,165,36,.85);border-radius:1px}
+
+.shead,.srow{display:grid;grid-template-columns:92px 1fr 132px 66px 78px;gap:14px;align-items:center}
+.shead{font-size:11px;letter-spacing:.1em;color:var(--t3);font-family:var(--num);
+  padding-bottom:9px;border-bottom:1px solid var(--line)}
+.shead span:nth-child(n+3){text-align:right}
+.srow{padding:14px 0;border-bottom:1px dashed rgba(56,160,255,.08);font-size:13px}
+.srow:last-child{border-bottom:0}
+.srow .n{color:#dceefc}
+.srow .sb{position:relative;height:7px;border-radius:2px;background:rgba(56,160,255,.09)}
+.srow .sb i{position:absolute;left:0;top:0;bottom:0;border-radius:2px;
+  background:linear-gradient(90deg,rgba(56,189,248,.40),#38bdf8)}
+.srow .v{font-family:var(--num);color:#bfe7ff;text-align:right}
+.srow .p{font-family:var(--num);color:var(--t2);text-align:right}
+.srow .g{font-family:var(--num);font-size:12px;text-align:right}
+.srow .g.gn{color:var(--gn)}.srow .g.am{color:var(--am)}.srow .g.rd{color:var(--rd)}
+
+/* 迷你数据表 */
+.tb{width:100%;border-collapse:collapse;font-size:12.5px}
+.tb th{font-weight:500;font-size:11px;letter-spacing:.1em;color:var(--t3);
+  text-align:right;padding:0 8px 6px;border-bottom:1px solid var(--line);font-family:var(--num)}
+.tb th:first-child{text-align:left;padding-left:0}
+.tb td{padding:7px 8px;border-bottom:1px dashed rgba(56,160,255,.08);
+  text-align:right;font-family:var(--num);color:#c8dcee;white-space:nowrap}
+.tb td:first-child{text-align:left;padding-left:0;font-family:inherit;
+  color:#dceefc;max-width:0;overflow:hidden;text-overflow:ellipsis}
+.tb tr:last-child td{border-bottom:0}
+.tb .gn{color:var(--gn)}.tb .rd{color:var(--rd)}.tb .am{color:var(--am)}
+.tb .mu{color:var(--t3)}
+
+/* 密集列表行 */
+.lr{display:flex;align-items:center;gap:10px;padding:7px 0;
+  border-bottom:1px dashed rgba(56,160,255,.08);font-size:12.5px}
+.lr:last-child{border-bottom:0}
+.lr .nm{flex:1;min-width:0;color:#d2e6f7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lr .nm u{display:block;text-decoration:none;font-size:11.5px;color:var(--t3);margin-top:2px}
+.lr .v{font-family:var(--num);color:#bfe7ff;flex:0 0 auto}
+.lr .v em{font-style:normal;font-size:11.5px;color:var(--t3);margin-left:3px}
+.lr .t{font-family:var(--num);font-size:11.5px;padding:1px 6px;border-radius:2px;flex:0 0 auto}
+.lr .t.gn{color:#7ef0b4;background:rgba(61,220,151,.12)}
+.lr .t.am{color:#ffc861;background:rgba(245,165,36,.12)}
+.lr .t.rd{color:#ff9d9d;background:rgba(255,107,107,.12)}
+
+/* 大数字块 */
+.stat{display:grid;grid-template-columns:repeat(2,1fr);gap:1px;background:var(--line);
+  border-radius:3px;overflow:hidden}
+.stat div{background:rgba(9,18,32,.94);padding:9px 11px}
+.stat .k{font-size:11px;letter-spacing:.1em;color:var(--t3);font-family:var(--num)}
+.stat .v{font-family:var(--num);font-size:20px;font-weight:600;color:#fff;line-height:1.2;margin-top:3px}
+.stat .v em{font-style:normal;font-size:11.5px;color:var(--t3);margin-left:3px}
+.stat .v.gn{color:var(--gn)}.stat .v.am{color:var(--am)}.stat .v.rd{color:var(--rd)}
+
+/* ── 口径浮标：只在有非默认筛选时出现，浮在右下角，不参与画布缩放 ── */
+#fchip{
+  position:fixed;right:14px;bottom:14px;z-index:60;display:flex;align-items:center;gap:9px;
+  padding:6px 11px;border-radius:4px;font-size:12px;color:#cfe6f8;font-family:var(--num);
+  background:rgba(10,22,40,.88);border:1px solid rgba(56,189,248,.30);
+  box-shadow:0 10px 30px rgba(0,0,0,.5);letter-spacing:.02em;
+}
+#fchip i{font-style:normal;color:#7f9db9;font-size:11px;letter-spacing:.1em}
+#fchip span{display:inline-flex;align-items:center;gap:4px}
+#fchip u{text-decoration:none;color:#7f9db9;font-size:11px}
+#fchip b{color:#8fd8ff;font-weight:500;padding-left:8px;border-left:1px solid rgba(56,189,248,.22)}
+
+.mx-r{display:grid;grid-template-columns:1fr repeat(5,30px);gap:5px;align-items:center;
+  padding:3px 0;border-bottom:1px dashed rgba(56,160,255,.07)}
+.mx-r:last-child{border-bottom:0}
+.mx-h{font-size:10.5px;color:var(--t3);font-family:var(--num);letter-spacing:.06em;
+  border-bottom:1px solid var(--line);padding-bottom:6px;margin-bottom:2px}
+.mx-h span{text-align:center}
+.mx-h span:first-child{text-align:left}
+.mx-n{font-family:var(--num);font-size:11px;color:#bcd3e8;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.mx-c{height:11px;border-radius:2px;display:block;transition:transform .16s}
+.mx-c:hover{transform:scale(1.12)}
+.mx-c.ok{background:rgba(61,220,151,.14);box-shadow:inset 0 0 0 1px rgba(61,220,151,.2)}
+.mx-c.wn{background:rgba(245,165,36,.2);box-shadow:inset 0 0 0 1px rgba(245,165,36,.36)}
+.mx-c.bd{background:rgba(255,107,107,.2);box-shadow:inset 0 0 0 1px rgba(255,107,107,.42)}
+.mx-lg{display:flex;gap:12px;margin-top:9px;font-size:10.5px;color:var(--t3);font-family:var(--num)}
+.mx-lg span{display:inline-flex;align-items:center;gap:6px}
+.mx-lg i{width:9px;height:9px;border-radius:2px;display:block}
+.mx-lg i.ok{background:rgba(61,220,151,.3)}
+.mx-lg i.wn{background:rgba(245,165,36,.42)}
+.mx-lg i.bd{background:rgba(255,107,107,.42)}
+</style>
+</head>
+<body>
+<div id="stage">
+
+  <header class="hd">
+    <div class="hd-l">
+      <span class="live">LIVE</span>
+      <span>数据截至 <b>06-30 06:00</b></span><span class="src">数仓 42 张表 · 5 类校验 · 每日 06:00 批次</span>
+      <span class="tick l"></span>
+    </div>
+    <div class="title-wrap">
+      <span class="ribbon">
+        <span class="rb-t">数据质量</span>
+      </span>
+    </div>
+    <div class="nav"><span class="tick r"></span><button data-q="all" class="on">全部表</button><button data-q="bad">仅看异常</button><button id="btnPdf">导出 PDF</button></div>
+  </header>
+
+  <section class="kpis" id="kpis"></section>
+
+
+  <section class="mid">
+    <div class="mid-l">
+      <article class="panel">
+        <div class="ph"><h2><span class="idx">01</span>校验矩阵</h2><span class="meta">通过 <i style="color:#3ddc97;font-style:normal">205</i> · 告警 <i style="color:#f5a524;font-style:normal">2</i> · 异常 <i style="color:#ff6b6b;font-style:normal">3</i></span></div>
+        <div style="flex:1;min-height:0" id="matrix"></div>
+      </article>
+      <article class="panel">
+        <div class="ph"><h2><span class="idx">02</span>数据量趋势</h2><span class="meta">近 14 天 · 万行</span></div>
+        <div style="flex:1;min-height:0" id="volume"></div>
+      </article>
+    </div>
+
+    <article class="panel">
+      <div class="ph"><h2><span class="idx">03</span>异常明细</h2><span class="meta" id="metaExc">按影响行数排序</span></div>
+      <div style="flex:1;min-height:0;overflow:hidden">
+        <div class="shead" style="grid-template-columns:1.1fr 92px 96px 88px 76px">
+          <span>表名 / 检查项</span><span>影响行数</span><span>发现时间</span><span>等级</span><span>状态</span>
+        </div>
+        <div id="excList"></div>
+      </div>
+    </article>
+
+    <div class="mid-r">
+      <article class="panel">
+        <div class="ph"><h2><span class="idx">04</span>批次延迟</h2><span class="meta">SLA 15 min</span></div>
+        <div style="flex:1;min-height:0;padding-top:4px" id="delay"></div>
+      </article>
+      <article class="panel">
+        <div class="ph"><h2><span class="idx">05</span>任务状态</h2><span class="meta">今日 06:00 批次</span></div>
+        <div style="flex:1;min-height:0;padding-top:4px" id="jobs"></div>
+      </article>
+    </div>
+  </section>
+
+  <section class="foot">
+    <article class="panel">
+      <div class="ph"><h2><span class="idx">06</span>下游影响</h2><span class="meta">按依赖深度</span></div>
+      <div style="flex:1;min-height:0;overflow:hidden">
+        <table class="tb"><thead><tr><th>上游表</th><th>下游</th><th>影响报表</th></tr></thead>
+        <tbody id="lineage"></tbody></table>
+      </div>
+    </article>
+    <article class="panel">
+      <div class="ph"><h2><span class="idx">07</span>修复记录</h2><span class="meta">近 7 天</span></div>
+      <div style="flex:1;min-height:0;padding-top:2px" id="fix"></div>
+    </article>
+    <article class="panel">
+      <div class="ph"><h2><span class="idx">08</span>SLA 达成</h2><span class="meta">近 6 月</span></div>
+      <div style="flex:1;min-height:0;padding-top:4px" id="sla"></div>
+    </article>
+  </section>
+
+  <footer style="display:flex;align-items:center;justify-content:space-between;
+    font-size:11.5px;color:var(--t3);font-family:var(--num);letter-spacing:.04em">
+    <span>AMZ OPS CONSOLE · 数据质量 · 42 表 / 210 项校验，通过 205 项</span>
+    <span>演示数据 · 校验规则：完整性 / 唯一性 / 时效性 / 一致性 / 枚举值</span>
+  </footer>
+
+
+
+</div>
+
+<script>
+'use strict';
+
+const $ = id => document.getElementById(id);
+function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+function fmt(n) { return n.toLocaleString('en-US'); }
+function safe(fn, tag) { try { fn(); } catch (e) { console.error('[' + tag + ']', e); } }
+function fit() {
+  let s = Math.min(innerWidth / 1920, innerHeight / 1080);
+  s = Math.max(Math.floor(s * 50) / 50, 0.3);
+  const st = $('stage');
+  st.style.transform = 'scale(' + s + ')';
+  st.style.left = Math.round((innerWidth - 1920 * s) / 2) + 'px';
+  st.style.top = Math.round((innerHeight - 1080 * s) / 2) + 'px';
+}
+addEventListener('resize', fit);
+addEventListener('DOMContentLoaded', () => {
+  fit();
+  $('stage').classList.add('ready');
+});
+
+
+/* 横向条：值 + 占比，阈值线可选 */
+function bars(list, opt) {
+  opt = opt || {};
+  /* 百分比类图表必须传 opt.max=100：按最大值归一化会让 34% 画满整条，读成 100% */
+  const mx = opt.max || Math.max.apply(null, list.map(x => x.v));
+  return list.map(x => {
+    const col = x.c || opt.c || 'linear-gradient(90deg,rgba(56,189,248,.42),#38bdf8)';
+    return '<div class="br">' +
+      '<div class="br-t"><b>' + x.k + '</b><span>' + (opt.fmt ? opt.fmt(x.v) : fmt(x.v)) +
+        (x.tail ? '<i>' + x.tail + '</i>' : '') + '</span></div>' +
+      '<span class="br-b"><i style="width:' + (x.v / mx * 100).toFixed(1) + '%;background:' + col + '"></i>' +
+      (x.mk != null ? '<b style="left:' + x.mk + '%"></b>' : '') + '</span></div>';
+  }).join('');
+}
+
+/* ═══════════════════════ 全局筛选 ═══════════════════════
+   后台壳（erp.html）顶栏选中粒度后 postMessage({type:'amz:filter', sel})，
+   各页在这里收，按维度权重折算「可加度量」。
+   🔴 比率类（ACOS / CVR / ROAS / 转化率 / 占比）一律不缩放 ——
+      「切到 UK 站 ACOS 就从 37.4 变 41」这种事一被追问就穿帮，
+      真实系统里这些值确实会变，但变得没规律，不如钉死不假装。 */
+const FW = {
+  site:  { '全站点': 1, 'US 站': .710, 'UK 站': .120, 'DE 站': .090, 'JP 站': .050, 'CA 站': .030 },
+  store: { '全部店铺': 1, 'AMZ-US-01': .62, 'AMZ-US-02': .38, 'AMZ-UK-01': 1 },
+  date:  { '今天': 1, '近 7 天': 7, '近 30 天': 30, '本月': 30, '上月': 30.2 },
+  prod:  { '全部产品': 1, '浴室置物架': .200, '厨房收纳架': .169, '衣柜分隔盒': .144,
+           '桌面收纳': .114, '户外折叠桌': .086 }
+};
+/* date 留空 = 用本页默认口径；页面 js 在后面才声明 DATE_DEFAULT，所以不能在这里写死 */
+const FILT = { site: '全站点', store: '全部店铺', product: '全部产品', date: '' };
+
+/* 每页各自的口径基准不同（当日监测按「今天」，经营总览按「近 30 天」），
+   页面在 js 顶部写 window.DATE_DEFAULT 声明。系数 = 选中日期 ÷ 该页默认日期，
+   所以默认状态下系数恒为 1，页面数字与改动前完全一致。 */
+const dateDef = () => window.DATE_DEFAULT || '今天';
+
+/* stock=true 表示「存量/快照类」指标（在售 ASIN 数、在库词数、监控表数）：
+   切站点会变，但时间拉长 30 倍不会让在售商品突然多出 30 倍 —— 日期系数置 1。 */
+function fScale(stock) {
+  const s  = FW.site[FILT.site] || 1;
+  const st = FILT.store === '全部店铺' ? 1 : (FW.store[FILT.store] || 1);
+  const cur = FW.date[FILT.date] || FW.date[dateDef()] || 1;
+  const d  = stock ? 1 : cur / (FW.date[dateDef()] || 1);
+  const p  = FW.prod[FILT.product] || 1;
+  return s * st * d * p;
+}
+
+function fActive() {
+  return [
+    FILT.site !== '全站点' ? ['站点', FILT.site] : null,
+    FILT.store !== '全部店铺' ? ['店铺', FILT.store] : null,
+    FILT.product !== '全部产品' ? ['产品', FILT.product] : null,
+    (FILT.date || dateDef()) !== dateDef() ? ['日期', FILT.date] : null
+  ].filter(Boolean);
+}
+
+/* KPI 数字格式化：有 v 且没标 sc:false 才按系数缩放 */
+function fmtK(c, s) {
+  if (c.v == null || c.sc === false || s === 1) return c.num;
+  const v = c.v * s;
+  switch (c.f) {
+    case 'usd':  return '$' + Math.round(v).toLocaleString('en-US');
+    case 'usdK': return '$' + (v / 1000).toFixed(1) + 'K';
+    case 'usdM': return '$' + (v / 1e6).toFixed(2) + 'M';
+    case 'int':  return Math.round(v).toLocaleString('en-US');
+    case 'pct1': return v.toFixed(1);
+    case 'pct2': return v.toFixed(2);
+    case 'k1':   return (v / 1000).toFixed(1);
+    default:     return c.num;
+  }
+}
+
+
+/* KPI 卡统一渲染：各页只保留自己的 CARD 定义，模板不再复制 8 份。
+   数字走 fmtK() —— 带 v/f 的按筛选系数缩放，标了 sc:false 的（ACOS、客单价一类）保持原样。 */
+
+/* KPI 卡统一渲染：各页只保留自己的 CARD 定义，模板不再复制 9 份。
+   带 v/f 的按筛选系数缩放；标了 sc:false 的（ACOS、客单价、评分一类）保持原样。 */
+function renderKPI() {
+  const s = fScale(), ss = fScale(true);
+  $('kpis').innerHTML = CARD.map(c =>
+    '<article class="kpi">' +
+      '<div class="kpi-main">' +
+        '<div class="lab">' + c.lab + '</div>' +
+        '<div class="en">' + c.en + '</div>' +
+        '<div class="main"><span class="num">' + fmtK(c, c.stock ? ss : s) + '</span>' +
+          (c.unit ? '<span class="unit">' + c.unit + '</span>' : '') + '</div>' +
+        '<div class="sub">' + c.sub.map((x, i) => (i ? '<span class="sp"></span>' : '') + x).join('') + '</div>' +
+      '</div>' +
+      '<div class="kpi-side">' + (typeof window.spark === 'function' ? window.spark(c.k || 'line') : '') + '</div>' +
+    '</article>').join('');
+}
+
+/* 口径浮标：只在有非默认筛选时出现，浮在右下角，不参与画布缩放 */
+function fPaint() {
+  const a = fActive();
+  let el = document.getElementById('fchip');
+  if (!a.length) { if (el) el.remove(); return; }
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'fchip';
+    document.body.appendChild(el);
+  }
+  el.innerHTML = '<i>当前口径</i>' +
+    a.map(x => '<span><u>' + x[0] + '</u>' + x[1] + '</span>').join('') +
+    '<b>×' + fScale().toFixed(2) + '</b>';
+}
+
+window.addEventListener('message', e => {
+  if (!e.data || e.data.type !== 'amz:filter') return;
+  Object.assign(FILT, e.data.sel || {});
+  fPaint();
+  try { renderKPI(); } catch (err) {}
+  if (typeof window.onFilter === 'function') window.onFilter(FILT, fScale());
+});
+
+/* iframe 首次加载时父页可能已经发过筛选，主动要一次 */
+try { parent.postMessage({ type: 'amz:ask' }, '*'); } catch (err) {}
+
+/* 页面 js 执行完后：没自己写 onFilter 的，默认整页重画一遍。
+   各页 render 都是幂等的，重画一遍最省事，也不会漏掉某个依赖 FILT 的函数。 */
+setTimeout(() => {
+  if (!window.onFilter && typeof window.renderAll === 'function') window.onFilter = window.renderAll;
+}, 0);
+
+
+/* 本页默认口径；顶栏切到别的日期时按 FW.date 的比例折算 */
+window.DATE_DEFAULT = '近 30 天';
+
+const CARD = [
+  { lab:'监控表数', en:'MONITORED TABLES', num:'42', unit:'张', sc:false,
+    sub:['ODS 12','DWD 14','DWS 10 · DIM 6'] },
+  { lab:'校验通过率', en:'PASS RATE', num:'97.6', unit:'%', sc:false,
+    sub:['<span class="up">+0.8pt</span> 环比','210 项中 205 通过'] },
+  { lab:'异常项', en:'OPEN ISSUES', num:'6', unit:'项', sc:false,
+    sub:['<span class="down">P0 1 项</span>','影响 2 张报表'] },
+  { lab:'平均延迟', en:'AVG LATENCY', num:'8.4', unit:'min', sc:false,
+    sub:['SLA <i>15 min</i>','峰值 42 min'] },
+];
+
+
+function spark() {
+  const W = 120, H = 42, P = 3, v = [12, 11, 12, 13, 12, 12, 13, 12, 11, 12, 13, 13];
+  const mx = Math.max.apply(null, v), n = v.length;
+  const d = v.map((x, i) => (i ? 'L' : 'M') + (P + i / (n - 1) * (W - P * 2)).toFixed(1) + ' ' +
+    (H - P - x / mx * (H - P * 2)).toFixed(1)).join(' ');
+  return '<svg class="spark" viewBox="0 0 ' + W + ' ' + H + '">' +
+    '<path d="' + d + '" fill="none" stroke="#38bdf8" stroke-width="1.6" stroke-linejoin="round"/>' +
+    '<circle cx="' + (W - P) + '" cy="' + (H - P - 13 / mx * (H - P * 2)).toFixed(1) +
+    '" r="2.6" fill="#8be9ff"/></svg>';
+}
+
+/* 校验矩阵：每行一张表，每格一项检查。x=失败 w=告警 .=通过 */
+const CHECKS = ['完整性', '唯一性', '时效性', '一致性', '枚举值'];
+const MATRIX = [
+  ['order_detail', ['.', 'x', '.', '.', '.']],
+  ['ads_report',   ['.', '.', 'w', '.', '.']],
+  ['sales_daily',  ['.', '.', 'x', '.', '.']],
+  ['dim_asin',         ['.', '.', '.', '.', 'w']],
+  ['dim_category',     ['.', '.', '.', 'w', '.']],
+  ['refund',       ['x', '.', '.', '.', '.']],
+  ['listing_snap', ['.', '.', '.', '.', '.']],
+  ['inventory',    ['.', '.', '.', '.', '.']],
+];
+const CN = { x: '异常', w: '告警', '.': '通过' };
+
+function renderMatrix() {
+  const head = '<div class="mx-r mx-h"><span>表名</span>' +
+    CHECKS.map(c => '<span>' + c + '</span>').join('') + '</div>';
+  const rows = MATRIX.map(m =>
+    '<div class="mx-r"><span class="mx-n">' + m[0] + '</span>' +
+    m[1].map(s => '<span class="mx-c ' + (s === '.' ? 'ok' : s === 'w' ? 'wn' : 'bd') +
+      '" title="' + CN[s] + '"></span>').join('') + '</div>').join('');
+  $('matrix').innerHTML = head + rows;
+}
+
+function renderVolume() {
+  const box = $('volume');
+  const w = box.clientWidth || 340, h = box.clientHeight || 190;
+  const PL = 30, PR = 8, PT = 10, PB = 18;
+  const iw = w - PL - PR, ih = h - PT - PB;
+  const V = [182, 190, 186, 196, 204, 198, 212, 208, 216, 224, 218, 232, 228, 241];
+  const mx = 260, bw = iw / V.length;
+  const Y = v => PT + ih - (v / mx) * ih;
+  const bars_ = V.map((v, i) =>
+    '<rect x="' + (PL + i * bw + bw * .2).toFixed(1) + '" y="' + Y(v).toFixed(1) +
+    '" width="' + (bw * .6).toFixed(1) + '" height="' + (PT + ih - Y(v)).toFixed(1) +
+    '" rx="1" fill="rgba(56,189,248,' + (i === V.length - 1 ? '.9' : '.55') + ')"/>').join('');
+  const avgLine = Y(208);
+  box.innerHTML = '<svg viewBox="0 0 ' + w + ' ' + h + '">' + bars_ +
+    '<line x1="' + PL + '" y1="' + avgLine.toFixed(1) + '" x2="' + (w - PR) + '" y2="' + avgLine.toFixed(1) +
+    '" stroke="rgba(245,165,36,.55)" stroke-width="1" stroke-dasharray="3 3"/>' +
+    '<text x="' + (w - PR - 2) + '" y="' + (avgLine - 4).toFixed(1) + '" text-anchor="end" ' +
+    'fill="#c08a2a" font-size="9.5" font-family="monospace">14 日均 208 万行</text>' +
+    '<text x="' + (PL - 4) + '" y="' + (Y(240) + 3).toFixed(1) + '" text-anchor="end" ' +
+    'fill="#6f8ca8" font-size="9.5" font-family="monospace">240</text>' +
+    '<text x="' + (PL - 4) + '" y="' + (PT + ih) + '" text-anchor="end" ' +
+    'fill="#6f8ca8" font-size="9.5" font-family="monospace">0</text></svg>';
+}
+
+const EXC = [
+  ['dwd_order_detail · 唯一性', '1,284', '03:42', 'P0', 'rd', '待修复'],
+  ['dws_sales_daily · 时效性', '全天', '04:18', 'P0', 'rd', '处理中'],
+  ['ods_ads_report · 完整性', '216', '05:06', 'P1', 'am', '待修复'],
+  ['dwd_refund · 完整性', '48', '05:22', 'P1', 'am', '待修复'],
+  ['dim_category · 一致性', '12', '05:40', 'P2', 'am', '已确认'],
+  ['dim_asin · 枚举值', '3', '05:52', 'P2', 'am', '已确认'],
+];
+let BAD_ONLY = false;
+
+function renderExc() {
+  const list = BAD_ONLY ? EXC.filter(e => e[3] === 'P0') : EXC;
+  $('excList').innerHTML = list.map(e =>
+    '<div class="srow" style="grid-template-columns:1.1fr 92px 96px 88px 76px;padding:13px 0">' +
+      '<span class="n" style="font-family:var(--num);font-size:12px;white-space:nowrap;' +
+        'overflow:hidden;text-overflow:ellipsis">' + e[0] + '</span>' +
+      '<span class="p">' + e[1] + '</span>' +
+      '<span class="p">' + e[2] + '</span>' +
+      '<span class="g ' + e[4] + '">' + e[3] + '</span>' +
+      '<span class="g ' + e[4] + '" style="font-size:11.5px">' + e[5] + '</span>' +
+    '</div>').join('');
+  $('metaExc').textContent = BAD_ONLY ? '仅看 P0 · ' + list.length + ' 项' : '按影响行数排序';
+  $('excList').innerHTML += '<div style="margin-top:14px;font-size:11.5px;color:var(--t3);' +
+    'line-height:1.9">P0 两项必须今日闭环：唯一性重复会让日报金额翻倍，' +
+    '<br>时效性超时会让 20:00 的销售日报发不出去。</div>';
+}
+
+function renderDelay() {
+  const D = [['06-24', 7.2], ['06-25', 8.6], ['06-26', 6.4], ['06-27', 9.8],
+             ['06-28', 7.6], ['06-29', 42.0], ['06-30', 8.4]];
+  const box = $('delay');
+  const w = box.clientWidth || 320, h = box.clientHeight || 180;
+  const PL = 26, PR = 6, PT = 10, PB = 18;
+  const iw = w - PL - PR, ih = h - PT - PB;
+  const mx = 45, bw = iw / D.length;
+  const Y = v => PT + ih - (v / mx) * ih;
+  const bars_ = D.map((x, i) =>
+    '<rect x="' + (PL + i * bw + bw * .22).toFixed(1) + '" y="' + Y(x[1]).toFixed(1) +
+    '" width="' + (bw * .56).toFixed(1) + '" height="' + (PT + ih - Y(x[1])).toFixed(1) +
+    '" rx="1" fill="' + (x[1] > 15 ? '#ff6b6b' : 'rgba(56,189,248,.6)') + '"/>' +
+    '<text x="' + (PL + i * bw + bw / 2).toFixed(1) + '" y="' + (h - 6) +
+    '" text-anchor="middle" fill="#6f8ca8" font-size="9" font-family="monospace">' +
+    x[0].slice(3) + '</text>').join('');
+  const sla = Y(15);
+  box.innerHTML = '<svg viewBox="0 0 ' + w + ' ' + h + '">' + bars_ +
+    '<line x1="' + PL + '" y1="' + sla.toFixed(1) + '" x2="' + (w - PR) + '" y2="' + sla.toFixed(1) +
+    '" stroke="rgba(245,165,36,.65)" stroke-width="1" stroke-dasharray="4 3"/>' +
+    '<text x="' + (w - PR - 2) + '" y="' + (sla - 4).toFixed(1) + '" text-anchor="end" ' +
+    'fill="#c08a2a" font-size="9.5" font-family="monospace">SLA 15</text></svg>';
+}
+
+function renderJobs() {
+  const J = [['抽取 · ODS', '完成', '00:18', 'gn'], ['清洗 · DWD', '完成', '01:04', 'gn'],
+             ['汇总 · DWS', '超时', '42:00', 'rd'], ['维度 · DIM', '完成', '00:26', 'gn'],
+             ['校验 · DQ', '部分失败', '03:42', 'am'], ['推送 · BI', '等待中', '—', 'am']];
+  $('jobs').innerHTML = J.map(x =>
+    '<div class="lr"><span class="nm">' + x[0] + '<u>耗时 ' + x[2] + '</u></span>' +
+    '<span class="t ' + x[3] + '">' + x[1] + '</span></div>').join('');
+}
+
+function renderLineage() {
+  const L = [['sales_daily', '3 张报表', '当日监测 / 经营总览'],
+             ['order_detail', '2 张报表', '经营总览 / 日报中心'],
+             ['ads_report', '2 张报表', '广告投放 / 日报中心'],
+             ['dim_category', '1 张报表', '类目结构'],
+             ['dim_asin', '4 张报表', '全部销售类']];
+  $('lineage').innerHTML = L.map(x =>
+    '<tr><td style="font-family:var(--num);font-size:12px">' + x[0] + '</td>' +
+    '<td class="am">' + x[1] + '</td><td class="mu" style="font-size:11.5px">' + x[2] + '</td></tr>').join('') +
+    '<tr><td colspan="3" style="text-align:left;padding-top:12px;font-size:11.5px;' +
+    'color:var(--t3);font-family:inherit;white-space:normal;line-height:1.8">' +
+    'sales_daily 位于链路末端，它一超时，当日监测和经营总览同时拿不到数，<br>' +
+    '所以 P0 里它的优先级最高。</td></tr>';
+}
+
+function renderFix() {
+  const F = [['06-29 · dws_sales_daily 延迟', '已定位：上游 ODS 抽取锁表', 'gn'],
+             ['06-29 · dwd_order_detail 重复', '已修复：去重逻辑加 order_id+sku', 'gn'],
+             ['06-28 · dim_asin 枚举值', '待登记：3 个新类目', 'am'],
+             ['06-27 · ods_ads_report 空值', '已修复：API 分页漏取', 'gn'],
+             ['06-26 · dwd_refund 字段缺失', '已修复：上游字段改名', 'gn']];
+  $('fix').innerHTML = F.map(x =>
+    '<div class="lr"><span class="nm">' + x[0] + '<u>' + x[1] + '</u></span>' +
+    '<span class="t ' + x[2] + '">' + (x[2] === 'gn' ? '已解决' : '待办') + '</span></div>').join('');
+}
+
+function renderSla() {
+  const S = [['01', 96.4], ['02', 94.8], ['03', 97.2], ['04', 98.1], ['05', 96.6], ['06', 95.2]];
+  $('sla').innerHTML = bars(S.map(x => ({ k: x[0] + ' 月', v: x[1], tail: x[1] + '%' })),
+    { fmt: v => v + '%', max: 100, c: 'linear-gradient(90deg,rgba(61,220,151,.35),#3ddc97)' }) +
+    '<div style="margin-top:10px;font-size:11.5px;color:var(--t3);line-height:1.8">' +
+    '6 月 95.2%，低于 96% 目标，主要是 29 日那次锁表超时。</div>';
+}
+
+function renderAll() {
+  safe(renderKPI, 'kpi'); safe(renderMatrix, 'mx'); safe(renderVolume, 'vol');
+  safe(renderExc, 'exc'); safe(renderDelay, 'delay'); safe(renderJobs, 'jobs');
+  safe(renderLineage, 'lin'); safe(renderFix, 'fix'); safe(renderSla, 'sla');
+}
+
+document.querySelectorAll('.nav [data-q]').forEach(b => {
+  b.onclick = () => {
+    BAD_ONLY = b.dataset.q === 'bad';
+    document.querySelectorAll('.nav [data-q]').forEach(x => x.classList.toggle('on', x === b));
+    renderExc();
+  };
+});
+$('btnPdf').onclick = () => print();
+renderAll();
+
+</script>
+</body>
+</html>

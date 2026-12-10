@@ -1,0 +1,2051 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>寒热谱 · 食材性味与搭配</title>
+<style>
+:root{
+  /* 纸：干净一点，别发土 */
+  --paper:#F8F3E8; --paper2:#F0E9DA; --paper3:#FDFAF3;
+  --ink:#2B2620; --ink2:#5B5145; --ink3:#8A7E6E; --ink4:#A99C89;
+  --line:rgba(43,38,32,.10); --line2:rgba(43,38,32,.20); --line3:rgba(43,38,32,.34);
+  /* 性味：只当小色标用，不做大面积底色 */
+  --cold:#3B6C8E; --cool:#7AA2B3; --neu:#9C8A6C; --warm:#C0763C; --hot:#A5432F;
+  --bad:#8C5A4E; --good:#5E7345;
+  --serif:"Songti SC","STSong","SimSun","Noto Serif SC",serif;
+  --sans:"PingFang SC","Microsoft YaHei","Helvetica Neue",Arial,sans-serif;
+  --num:"Georgia","Times New Roman",Times,serif;
+  /* 中栏上半（选中卡/四格/禁忌）锁死高度：内容随选中食物变，工具带和谱区不许跟着跳 */
+  --pickh:232px;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;color:var(--ink);font-family:var(--sans);overflow:hidden;
+  background:
+    radial-gradient(120% 80% at 50% -20%, #FFFCF4, transparent 60%),
+    linear-gradient(180deg,#F8F3E8 0%,#F3ECDD 100%);
+  -webkit-font-smoothing:antialiased}
+button{font-family:inherit;background:none;border:0;color:inherit;cursor:pointer}
+input{font-family:inherit}
+::-webkit-scrollbar{width:8px;height:8px}
+::-webkit-scrollbar-thumb{background:rgba(43,38,32,.16);border-radius:4px}
+::-webkit-scrollbar-thumb:hover{background:rgba(43,38,32,.3)}
+::-webkit-scrollbar-track{background:transparent}
+
+.app{height:100vh;display:grid;grid-template-rows:68px minmax(0,1fr);min-height:0}
+
+/* ---------- 报头 ---------- */
+.bar{display:flex;align-items:center;gap:20px;padding:0 24px;
+  border-bottom:1px solid var(--line2)}
+.brand{display:flex;align-items:baseline;gap:12px}
+.brand h1{margin:0;font-family:var(--serif);font-size:26px;font-weight:700;letter-spacing:.26em;
+  color:var(--ink);line-height:1}
+.brand .tagline{font-size:14px;color:var(--ink3);letter-spacing:.14em}
+.tools{margin-left:auto;display:flex;align-items:center;gap:8px}
+.seg{display:flex;border:1px solid var(--line2);border-radius:3px;overflow:hidden}
+.seg button{height:28px;padding:0 16px;font-size:14px;color:var(--ink2);letter-spacing:.08em;
+  background:transparent;transition:.14s}
+.seg button+button{border-left:1px solid var(--line2)}
+.seg button:hover{background:rgba(43,38,32,.05)}
+.seg button.on{background:var(--ink);color:var(--paper3)}
+.search{position:relative}
+.search input{width:170px;height:28px;padding:0 8px 0 24px;font-size:14px;color:var(--ink);
+  background:var(--paper3);border:1px solid var(--line2);border-radius:3px;outline:none;
+  letter-spacing:.03em}
+.search input:focus{border-color:var(--line3)}
+.search input::placeholder{color:var(--ink4)}
+.search svg{position:absolute;left:7px;top:8px;width:12px;height:12px;stroke:var(--ink4);
+  fill:none;stroke-width:1.6}
+.reset{height:28px;padding:0 12px;font-size:14px;color:var(--ink3);border:1px solid var(--line);
+  border-radius:3px}
+.reset:hover{color:var(--ink);border-color:var(--line2)}
+
+/* ---------- 三栏 ---------- */
+.main{display:grid;grid-template-columns:292px minmax(0,1fr) 352px;min-height:0;grid-row:2}
+.panel{min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.panel.left{border-right:1px solid var(--line2);overflow:hidden;padding:0 0 12px;
+  display:flex;flex-direction:column;justify-content:space-between}
+.lsec{flex:0 0 auto}
+.panel.right{border-left:1px solid var(--line2)}
+
+/* 分区小标题：一排字 + 一条细线，不再用色块 */
+.blk-sec{display:flex;align-items:baseline;gap:8px;padding:8px 20px 4px}
+.lsec:first-child .blk-sec{padding-top:12px}
+.blk-sec .no{font-family:var(--num);font-size:10px;color:var(--ink4);letter-spacing:.1em}
+.blk-sec h2{margin:0;font-size:14px;font-weight:500;letter-spacing:.18em;color:var(--ink2)}
+.blk-sec::after{content:"";flex:1;height:1px;background:var(--line);align-self:center;
+  margin-left:4px}
+.blk-sec .hint{font-size:10px;color:var(--ink4);letter-spacing:.05em}
+
+/* ---------- 01 此刻 ---------- */
+.season{margin:0 20px;padding:12px 12px;border:1px solid var(--line2);border-radius:4px;
+  background:var(--paper3)}
+.season .sl{display:block}
+.season .sl b{display:block;font-family:var(--serif);font-size:18px;font-weight:700;
+  letter-spacing:.12em;color:var(--ink);line-height:1.2;white-space:nowrap}
+/* 日期与时辰是注脚，降到微字档，独占一行，不与节气名抢宽 */
+.season .sd{margin-top:4px;font-size:10px;color:var(--ink4);letter-spacing:.04em;
+  line-height:1.6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.season .sd span{margin-left:8px}
+.season .row{display:block;margin-top:8px;font-size:14px;line-height:1.62;color:var(--ink2)}
+.season .row i{display:inline-block;width:16px;font-style:normal;color:var(--ink4)}
+.season .q{margin-top:8px;padding-top:8px;border-top:1px dotted var(--line2);
+  font-family:var(--serif);font-size:14px;line-height:1.7;color:var(--ink2)}
+.season .q em{font-style:normal;font-family:var(--sans);font-size:10px;color:var(--ink4);
+  margin-left:4px;letter-spacing:.02em}
+
+/* ---------- 02 这一顿 ---------- */
+.meal{margin:0 20px;padding:8px 12px;border:1px solid var(--line2);border-radius:4px;
+  background:var(--paper3)}
+.meal .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.meal .chip{display:inline-flex;align-items:center;gap:8px;height:26px;padding:0 8px;
+  border:1px solid var(--line2);border-radius:3px;background:var(--paper);font-size:14px;
+  color:var(--ink)}
+.meal .chip i{width:5px;height:5px;border-radius:50%;background:var(--c);flex-shrink:0}
+.meal .chip.main{border-color:var(--line3);background:#fff;font-weight:600}
+.meal .plus{color:var(--ink4);font-size:14px}
+.meal .slot{display:inline-flex;align-items:center;height:26px;padding:0 8px;border-radius:3px;
+  border:1px dashed var(--line2);font-size:14px;color:var(--ink4)}
+.meal .verdict{margin-top:8px;display:flex;align-items:center;gap:8px;font-size:14px;
+  color:var(--ink2);letter-spacing:.02em}
+.meal .verdict b{font-weight:600;color:var(--ink)}
+.meal .dotline{flex:1;height:1px;background:var(--line)}
+.meal .swap{height:24px;padding:0 8px;font-size:14px;color:var(--ink3);
+  border:1px solid var(--line);border-radius:3px}
+.meal .swap:hover{color:var(--ink);border-color:var(--line2)}
+.meal .tip{margin-top:8px;font-size:14px;line-height:1.55;color:var(--ink3)}
+
+/* ---------- 03 体质 ---------- */
+.bodies{display:flex;gap:4px;padding:0 20px}
+.bodies button{flex:1 1 0;min-width:0;height:24px;padding:0 4px;font-size:14px;color:var(--ink2);
+  border:1px solid var(--line2);border-radius:3px;background:var(--paper3);transition:.14s}
+.bodies button:hover{border-color:var(--line3)}
+.bodies button.on{background:var(--ink);color:var(--paper3);border-color:var(--ink)}
+.bodytask{margin:8px 20px 0;padding:8px 12px;border:1px solid var(--line);border-radius:4px;
+  background:rgba(255,255,255,.4)}
+.bodytask .pill{margin:0 0 8px;font-size:10px;letter-spacing:.16em;color:var(--ink4);
+  font-weight:400}
+.bodytask p{margin:0;font-size:14px;line-height:1.65;color:var(--ink3)}
+.bodytask .go{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+.bodytask .go button{height:24px;padding:0 8px;font-size:14px;color:var(--ink2);
+  border:1px solid var(--line2);border-radius:3px;background:var(--paper3)}
+.bodytask .go button:hover{background:var(--ink);color:var(--paper3);border-color:var(--ink)}
+
+/* ---------- 04 刻度 ---------- */
+.scale{padding:0 20px;display:flex;flex-direction:column}
+.srow{display:grid;grid-template-columns:24px 1fr 38px;align-items:center;gap:8px;
+  height:24px;padding:0 4px;border-radius:3px;transition:background .15s;cursor:pointer}
+.srow:hover{background:rgba(43,38,32,.04)}
+.srow.on{background:rgba(43,38,32,.07)}
+.srow .k{font-family:var(--serif);font-size:14px;color:var(--c);letter-spacing:.06em;
+  font-weight:600}
+.srow .n{font-size:14px;color:var(--ink4);text-align:right;font-variant-numeric:tabular-nums}
+.sbar{height:4px;background:rgba(43,38,32,.07);border-radius:2px;overflow:hidden}
+.sbar i{display:block;height:100%;background:var(--c);opacity:.85;
+  transition:width .4s cubic-bezier(.16,1,.3,1)}
+.balance{margin:8px 20px 0;padding:8px 12px;border:1px solid var(--line);border-radius:4px;
+  background:rgba(255,255,255,.35)}
+.balance h3{margin:0 0 8px;font-size:10px;letter-spacing:.16em;color:var(--ink4);
+  font-weight:400}
+.bbar{display:flex;height:6px;background:rgba(43,38,32,.07);border-radius:3px;overflow:hidden}
+.bbar i{display:block;height:100%}
+.bleg{display:flex;justify-content:space-between;margin-top:8px;font-size:14px;color:var(--ink3)}
+.bleg b{font-family:var(--num);font-weight:400;color:var(--ink);margin-left:3.0px}
+.bleg span{display:inline-flex;align-items:center;gap:4px}
+.bleg span::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--c)}
+.bnote{margin:8px 0 0;font-size:14px;line-height:1.65;color:var(--ink3)}
+.bnote em{font-style:normal;color:var(--ink);font-weight:600}
+
+/* ---------- 中：谱 ---------- */
+.gridwrap{min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.gh{display:flex;align-items:baseline;gap:8px;padding:16px 20px 8px;flex-shrink:0;
+  border-bottom:1px solid var(--line2)}
+.gh .no{font-family:var(--num);font-size:10px;color:var(--ink4);letter-spacing:.1em}
+.gh h2{margin:0;font-size:14px;font-weight:500;letter-spacing:.2em;color:var(--ink2)}
+.gh .hint{margin-left:auto;max-width:62%;font-size:14px;color:var(--ink4);letter-spacing:.03em;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gh .hint b{color:var(--ink2);font-weight:500}
+.gh .hint .y{color:var(--bad)}
+.gh .hint .n{color:var(--cold)}
+
+/* 谱：按类别分组的一列清单，每项后面跟一个性味小字 */
+.matrix{flex:1;min-height:0;overflow:auto;padding:4px 0 20px}
+/* 空结果：不让人对着空白发愣，直接给能搜的词 */
+.nores{display:none;padding:32px 0 8px;text-align:center;color:var(--ink3)}
+.nores.on{display:block}
+.nores p{margin:0;font-size:14px;line-height:1.7}
+.nores .nr-hint{font-size:14px;color:var(--ink4);margin-top:3.0px}
+.nores .nr-hint span{color:var(--ink4);margin:0 3.0px}
+.nores .nr-w{background:none;border:0;border-bottom:1px solid var(--line2);padding:0 0 1.0px;
+  font-family:inherit;font-size:14px;color:var(--ink2);cursor:pointer;transition:.12s}
+.nores .nr-w:hover{color:var(--ink);border-bottom-color:var(--ink)}
+.nores button{margin-top:16px;height:24px;padding:0 12px;font-size:14px;color:var(--ink2);
+  background:none;border:1px solid var(--line2);border-radius:2px;cursor:pointer;
+  font-family:inherit}
+.nores button:hover{border-color:var(--ink);color:var(--ink)}
+.mgroup{display:grid;grid-template-columns:72px minmax(0,1fr);gap:12px;align-items:start;
+  padding:4px 20px;border-bottom:1px solid var(--line2)}
+/* 报表式隔行：六组不再连成一片 */
+.mgroup:nth-child(odd){background:rgba(120,100,70,.055)}
+.mgroup.empty{display:none}
+.mgroup:last-child{border-bottom:0}
+.mgt{position:sticky;top:0;display:flex;align-items:baseline;gap:4px;padding-top:3.0px;
+  background:inherit;z-index:2}
+.mgt span{font-family:var(--serif);font-size:14px;font-weight:700;color:var(--ink);
+  letter-spacing:.06em;white-space:nowrap}
+.mgt em{font-style:normal;font-family:var(--num);font-size:10px;color:var(--ink4)}
+.mlist{line-height:1.56;min-width:0}
+.mlist::after{content:"";display:table;clear:both}
+.f{display:inline-block;width:104px;padding:1.0px 4px 1.0px 4px;margin:0;
+  border:0;border-left:2px solid var(--c);background:none;border-radius:0 2px 2px 0;
+  font-family:var(--serif);font-size:14px;color:var(--ink2);line-height:1.6;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  transition:background .14s,color .14s}
+/* 色柱压进纸色：看得清分区，又不至于变成彩色栅栏 */
+@supports (border-left-color: color-mix(in srgb, red 70%, white)){
+  .f{border-left-color:color-mix(in srgb, var(--c) 68%, var(--paper3))}
+  .f.on{border-left-color:var(--paper3)}
+  .f.bad{border-left-color:color-mix(in srgb, var(--ink4) 70%, var(--paper3))}
+}
+/* 性味＝格子左边一条色柱，高度撑满，整行排起来是色带不是碎点 */
+.f i{font-style:normal;font-size:14px;color:var(--c);margin-left:3.0px;opacity:.9;
+  letter-spacing:0;vertical-align:0.5px}
+.f:hover{background:rgba(255,255,255,.6);color:var(--ink)}
+/* 跟症状倾向相反的味：留着，但退到背景里 */
+.f.offlean:not(.rec){opacity:.38}
+/* 选中：整格反白，91 格里一眼找得到 */
+.f.on{background:var(--ink);color:var(--paper3);border-left-color:var(--paper3)}
+.f.on i{color:var(--paper3);opacity:.85}
+/* 宜搭配：橄榄绿（原来用砖红，跟禁忌撞色） */
+/* 宜搭配：浅色块选中，和主选的黑底是一套语言的两个深浅；色柱仍按食材自身性味 */
+.f.rec{background:rgba(94,115,69,.13);color:var(--good)}
+.f.rec:hover{background:rgba(94,115,69,.22);color:var(--good)}
+.f.rec i{color:var(--good)}
+/* 禁忌：退成灰 + 划掉 */
+.f.bad{color:var(--ink4);text-decoration:line-through;
+  text-decoration-color:rgba(140,90,78,.45);text-decoration-thickness:1px}
+.f.bad{border-left-color:var(--ink4)}
+.f.bad i{color:var(--ink4)}
+.f.mute{opacity:.4}
+.f.on.mute{opacity:.85}
+.f.hide{display:none}
+
+/* ---------- 右：细看 ---------- */
+.detail{flex:1;min-height:0;overflow-y:auto;padding:16px 20px 24px}
+.dh{display:flex;align-items:baseline;gap:8px}
+.dh h2{margin:0;font-family:var(--serif);font-size:26px;font-weight:700;letter-spacing:.1em;
+  color:var(--ink);line-height:1.1}
+.tag{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px;
+  font-size:14px;color:var(--c);border:1px solid var(--c);border-radius:11px;
+  letter-spacing:.12em}
+.tag .dot{width:4px;height:4px;border-radius:50%;background:var(--c)}
+.dmeta{margin-top:8px;font-size:14px;color:var(--ink3);letter-spacing:.04em}
+.dmeta b{color:var(--ink2);font-weight:500}
+.deff{margin:8px 0 0;font-size:14px;line-height:1.8;color:var(--ink2);letter-spacing:.02em}
+.deff::before{content:"※";color:var(--c);margin-right:8px;font-size:14px;vertical-align:2px}
+
+.dsep{height:1px;margin:16px 0 12px;background:var(--line2)}
+.blk{margin-bottom:16px}
+.blk h3{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:10px;font-weight:400;
+  letter-spacing:.2em;color:var(--ink4)}
+.blk h3::after{content:"";flex:1;height:1px;background:var(--line)}
+.blk h3 em{font-style:normal;font-size:10px;padding:1.0px 8px;border-radius:9px;border:1px solid;
+  letter-spacing:.1em;flex-shrink:0}
+.blk h3 .y{color:var(--bad);border-color:rgba(140,90,78,.4);background:rgba(140,90,78,.07)}
+.blk h3 .n{color:var(--cold);border-color:rgba(59,108,142,.4);background:rgba(59,108,142,.06)}
+
+.plist{display:flex;flex-direction:column}
+.pi{padding:8px 0;border-bottom:1px solid var(--line)}
+.pi:first-child{border-top:1px solid var(--line)}
+.pi .top{display:flex;align-items:center;gap:8px}
+.pi .top b{font-family:var(--serif);font-size:14px;font-weight:600;color:var(--ink);
+  letter-spacing:.04em;flex-shrink:0}
+.pi .top .lead{flex:1;height:1px;background:repeating-linear-gradient(90deg,
+  var(--line2) 0 2px,transparent 2px 5px)}
+.pi .top .why{font-size:10px;color:var(--ink4);flex-shrink:0;letter-spacing:.02em}
+.pi .pick{flex-shrink:0;height:24px;padding:0 8px;font-size:14px;color:var(--ink2);
+  border:1px solid var(--line2);border-radius:3px;background:var(--paper3);transition:.14s}
+.pi .pick:hover{background:var(--ink);color:var(--paper3);border-color:var(--ink)}
+.pi .pick.on{background:var(--ink);color:var(--paper3);border-color:var(--ink)}
+.pi .note{margin-top:3.0px;font-size:14px;line-height:1.6;color:var(--ink3)}
+.pi.bad .top b{color:var(--bad)}
+
+.who{display:flex;flex-wrap:wrap;gap:4px}
+.who span{font-size:14px;padding:2px 8px;border:1px solid var(--line2);border-radius:10px;
+  color:var(--ink2)}
+.who span.y{border-color:rgba(140,90,78,.35);color:var(--bad);background:rgba(140,90,78,.05)}
+.who span.n{border-color:rgba(59,108,142,.35);color:var(--cold);background:rgba(59,108,142,.05)}
+
+.empty-d{padding:48px 20px;text-align:center;color:var(--ink4);font-size:14px;line-height:1.9}
+.foot{padding:8px 20px 12px;border-top:1px solid var(--line2);flex-shrink:0;
+  font-size:10px;line-height:1.7;color:var(--ink4)}
+.foot b{color:var(--ink3);font-weight:500}
+
+/* ---------- 明细表 ---------- */
+.tableview{display:none}
+.app[data-view="table"] .tableview{display:flex}
+.tb-filters{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 24px;
+  flex-shrink:0;border-bottom:1px solid var(--line2)}
+.tb-filters .fl{font-size:10px;letter-spacing:.16em;color:var(--ink4)}
+.tb-filters .gap{width:10px}
+.fchips{display:flex;gap:0;flex-wrap:wrap}
+.fchips button{height:24px;padding:0 8px;margin-left:-1.0px;font-size:14px;color:var(--ink2);
+  border:1px solid var(--line2);background:var(--paper3);letter-spacing:.04em;transition:.14s}
+.fchips button:first-child{margin-left:0;border-radius:3px 0 0 3px}
+.fchips button:last-child{border-radius:0 3px 3px 0}
+.fchips button:hover{border-color:var(--line3)}
+.fchips button.on{background:var(--ink);color:var(--paper3);border-color:var(--ink)}
+.fchips button[data-nat].on{background:var(--c);border-color:var(--c);color:#fff}
+
+.tb-scroll{flex:1;min-height:0;overflow:auto}
+table.tb{width:100%;min-width:960px;border-collapse:collapse;font-size:14px}
+.tb thead th{position:sticky;top:0;z-index:3;background:var(--paper2);text-align:left;
+  font-weight:400;font-size:10px;letter-spacing:.14em;color:var(--ink3);
+  padding:8px 8px;border-bottom:1px solid var(--line3);white-space:nowrap;cursor:pointer;
+  user-select:none}
+.tb thead th.nosort{cursor:default}
+.tb thead th:hover:not(.nosort){color:var(--ink);background:#E9E1CF}
+.tb thead th .ar{font-size:10px;margin-left:4px;color:var(--ink3);opacity:0}
+.tb thead th.act{color:var(--ink)}
+.tb thead th.act .ar{opacity:1}
+.tb tbody td{padding:8px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+.tb tbody tr{cursor:pointer;transition:background .12s}
+.tb tbody tr:hover{background:rgba(255,255,255,.7)}
+.tb tbody tr.on{background:rgba(43,38,32,.055)}
+.tb tbody tr.clash{box-shadow:inset 2px 0 0 rgba(165,67,47,.5)}
+.tb .c-no{font-family:var(--num);font-size:14px;color:var(--ink4);font-variant-numeric:tabular-nums}
+.tb .c-nm b{font-family:var(--serif);font-size:14px;font-weight:600;color:var(--ink);
+  letter-spacing:.03em}
+.tb .c-dim{color:var(--ink3);font-size:14px}
+.tb .c-ef{color:var(--ink2);font-size:14px;line-height:1.5}
+.tb .nt{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 8px;
+  font-size:14px;color:var(--c);border:1px solid var(--c);border-radius:10px;letter-spacing:.08em}
+.tb .nt::before{content:"";width:4px;height:4px;border-radius:50%;background:var(--c)}
+.tb .pp span{display:inline-block;font-size:14px;color:var(--bad);margin-right:8px}
+.tb .pd span{display:inline-block;font-size:14px;color:var(--ink3);margin-right:8px}
+.tb .pd span b{font-weight:400;border-bottom:1px solid rgba(43,38,32,.2)}
+.tb .pd span.habit{color:var(--ink4)}
+.tb .pd span.habit b{border-bottom:1px dotted var(--ink4)}
+.tb .none{color:rgba(43,38,32,.25)}
+.tb-empty{text-align:center;padding:36px 16px;color:var(--ink4);font-size:14px;
+  line-height:1.7;letter-spacing:.02em}
+.tb-foot{padding:8px 24px 8px;border-top:1px solid var(--line2);flex-shrink:0;
+  font-size:10px;line-height:1.65;color:var(--ink4)}
+.tb-foot b{color:var(--ink3);font-weight:500}
+
+/* ---------- 手机 ---------- */
+/* ---------- 矮屏：左栏靠收紧装下，绝不出滚动条 ---------- */
+@media (max-height: 840px) and (min-width: 901px){
+  .blk-sec{padding:8px 20px 4px}
+  .season{padding:8px 12px}
+  .season .sl b{font-size:18px}
+  .season .sd{margin-top:4px}
+  .season .row{margin-top:4px;font-size:14px;line-height:1.5}
+  .season .q{margin-top:8px;padding-top:8px;font-size:14px;line-height:1.55}
+  .meal{padding:8px 12px}
+  .meal .chip,.meal .slot{height:24px;font-size:14px}
+  .meal .tip{display:none}
+  .bodies button{height:24px;font-size:14px}
+  .bodytask{padding:8px 8px}
+  .bodytask .pill{margin-bottom:4px}
+  .bodytask p{font-size:14px;line-height:1.5;
+    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .bodytask .go{margin-top:8px}
+  .bodytask .go button{height:24px;font-size:14px}
+  .srow{height:24px}
+  .srow .k{font-size:14px}
+  .balance{padding:8px 8px}
+  .balance h3{margin-bottom:8px}
+  .bnote{display:none}
+}
+/* 更矮（1366x768 / 1280x720）：金句只留一行，刻度再压 */
+@media (max-height: 780px) and (min-width: 901px){
+  .blk-sec{padding:4px 20px 3.0px}
+  /* 金句不能被砍成半句：字号降一点、保留两行 */
+  .season .q{font-size:14px;line-height:1.52}
+  .season .q em{font-size:10px}
+  .srow{height:24px}
+  .sbar{height:3px}
+}
+
+/* 极矮屏（1024x600 这类老屏）：砍装饰、留决策，宁可少信息也不出滚动条 */
+@media (max-height: 700px) and (min-width: 901px){
+  .season .q{display:none}
+  .bodytask p{display:none}
+  .bodytask{padding:8px 8px}
+  .balance .bnote{display:none}
+  .blk-sec{padding:4px 20px 3.0px}
+  .blk-sec h2{font-size:14px}
+  .srow{height:18px}
+  .srow .k{font-size:14px}
+  .sbar{height:3px}
+  .lsec:first-child .blk-sec{padding-top:8px}
+}
+/* 矮屏：把六组谱压进可视区，别让它滚 */
+@media (max-height: 800px) and (min-width: 901px){
+  .ph-cell{padding:3.0px 16px 3.0px}
+  .ph-v{font-size:14px}
+  .ph-c h1{font-size:18px}
+  .ph-sub{font-size:10px}
+  .pickrow{padding:8px 12px 8px}
+  :root{--pickh:208px}
+  .pc-top h2{font-size:18px}
+  .pc-fig{width:44px}
+  .pc-emo{font-size:38px}
+  .toolstrip{height:31px}
+  .mgroup{padding:0}
+  .mlist{line-height:1.24}
+  /* 每项做窄一点：矮屏一行能多排 1–2 味，六组才装得下 */
+  .f{width:84px;font-size:14px;padding:0 1.0px}
+  .f i{font-size:10px;margin-left:2px}
+  .flowbar{height:30px}
+  .col-l .balance{padding:8px 8px}
+}
+@media (max-height: 680px) and (min-width: 901px){
+  :root{--pickh:208px}
+  .pc-fig{width:40px}
+  .pc-emo{font-size:33px}
+  .mgroup{padding:1.0px 0}
+  .mlist{line-height:1.34}
+  .f{width:84px;font-size:14px}
+  .p4 .p4w{height:1.42em}
+}
+
+@media (max-width: 900px){
+  html,body{height:auto;overflow:auto}
+  .app{height:auto;display:block}
+  .bar{flex-wrap:wrap;height:auto;padding:12px 16px 16px;gap:8px}
+  .brand{flex:1 0 100%}
+  .brand h1{font-size:26px}
+  .tools{width:100%;flex-wrap:wrap;gap:8px}
+  .search{flex:1;min-width:120px}
+  .search input{width:100%}
+  .main{display:block}
+  .panel.left{border-right:0;border-bottom:1px solid var(--line2);overflow:visible;
+    padding-bottom:8px}
+  .gridwrap{height:auto}
+  /* 谱在手机上仍是「类别分组 + 定宽字块」，不要再用旧矩阵的多列网格 */
+  .matrix{overflow:visible;padding:0 16px 8px}
+  .mgroup{grid-template-columns:58px minmax(0,1fr);gap:8px;padding:8px 0;margin:0}
+  .f{width:76px;font-size:14px}
+  .mgt{position:static}
+  .panel.left{display:block}
+  .panel.right{border-left:0;border-top:1px solid var(--line2)}
+  .detail{overflow:visible}
+  .foot{display:none}
+  .tableview{display:none}
+}
+
+/* ==================================================================
+   新版式（按线框图）：报头三栏 · 左四块 · 中选中卡/宜搭配/禁忌/工具带/矩阵 · 右搜索/新增 · 底制作流程
+   ================================================================== */
+html,body{height:100%}
+body{overflow:hidden}
+.app{height:100vh;display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-height:0}
+
+/* ---------- 报头：单行 ---------- */
+.ph{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;
+  border-bottom:3px double var(--ink);background:var(--paper2)}
+.ph-cell{padding:8px 16px 8px;min-width:0;display:flex;align-items:center;
+  height:100%;white-space:nowrap}
+.ph-l{border-right:1px solid var(--line2);gap:8px;overflow:hidden}
+.ph-c{text-align:center;padding-left:20px;padding-right:20px;flex-shrink:0}
+.ph-r{border-left:1px solid var(--line2);justify-content:flex-end;overflow:hidden}
+.ph-v{font-size:14px;color:var(--ink2);line-height:1.4;
+  overflow:hidden;text-overflow:ellipsis}
+.ph-sep{font-size:10px;color:var(--ink4);flex-shrink:0}
+.ph-d{font-size:14px;color:var(--ink4);line-height:1.4;flex-shrink:0;
+  letter-spacing:.02em}
+.ph-d b{font-family:var(--num);color:var(--ink2);font-weight:400}
+.ph-c h1{margin:0;font-family:var(--serif);font-size:26px;font-weight:700;
+  letter-spacing:.3em;color:var(--ink);line-height:1.15;text-indent:.3em;white-space:nowrap}
+.ph-sub{font-size:14px;color:var(--ink3);letter-spacing:.1em;line-height:1.4;
+  overflow:hidden;text-overflow:ellipsis}
+
+/* ---------- 主体三列 ---------- */
+.mgrid{display:grid;grid-template-columns:262px minmax(0,1fr) 318px;
+  min-height:0;overflow:hidden}
+.col{min-height:0;min-width:0}
+.col-l{border-right:1px solid var(--line2);display:flex;flex-direction:column;
+  justify-content:space-between;overflow:hidden;padding:0 0 8px}
+.col-m{display:flex;flex-direction:column;overflow:hidden;min-width:0}
+.col-r{border-left:1px solid var(--line2);display:flex;flex-direction:column;
+  overflow:hidden;padding:0 0 8px}
+
+/* ---------- 中：选中卡 + 四格宜搭配 + 禁忌 ---------- */
+.pickrow{display:grid;grid-template-columns:minmax(0,1.06fr) minmax(0,1.12fr) 146px;
+  gap:8px;padding:8px 12px 8px;flex:0 0 var(--pickh);
+  height:var(--pickh);box-sizing:border-box;
+  border-bottom:1px solid var(--line2)}
+.pickrow > *{min-height:0;height:100%}
+
+.pickcard{position:relative;border:1px solid var(--line2);border-radius:4px;
+  background:var(--paper3);
+  padding:12px 12px 8px;min-width:0;display:flex;flex-direction:row;align-items:stretch;
+  gap:8px;overflow:hidden}
+/* 顶上一条性味色：唯一的主卡才配这个，四格和禁忌都不给 */
+.pickcard::before{content:"";position:absolute;top:0;left:0;right:0;height:2px;
+  background:var(--c,transparent);border-radius:4px 4px 0 0}
+.pickcard > *{flex-shrink:0}
+/* 不装框、不铺底：图直接压在纸面上，靠版面的留白托住它 */
+.pc-fig{width:54px;flex-shrink:0;display:flex;align-items:center;justify-content:center;
+  user-select:none}
+.pc-emo{font-size:52px;line-height:1;filter:saturate(.94);
+  font-family:"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif;
+  text-shadow:0 1px 0 rgba(255,255,255,.5)}
+.pc-body{flex:1;min-width:0;display:flex;flex-direction:column}
+.pc-top{display:flex;align-items:baseline;gap:8px;min-width:0}
+.pc-top h2{margin:0;font-family:var(--serif);font-size:26px;font-weight:700;
+  letter-spacing:.06em;color:var(--ink);line-height:1.15;white-space:nowrap}
+.pc-tag{margin-left:auto;flex-shrink:0;display:inline-flex;align-items:center;gap:4px;
+  font-size:14px;color:var(--c);border:1px solid var(--c);border-radius:2px;padding:1.0px 4px}
+.pc-tag .dot{width:4px;height:4px;border-radius:50%;background:var(--c)}
+.pc-meta{margin-top:4px;font-size:14px;color:var(--ink4);letter-spacing:.02em}
+.pc-ef em.hl{font-style:normal;background:rgba(94,115,69,.17);
+  box-shadow:inset 0 -1px 0 rgba(94,115,69,.45);padding:0 1.0px}
+.pc-ef{margin-top:4px;font-size:14px;line-height:1.55;color:var(--ink2);
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pc-when{margin-top:4px;font-size:14px;color:var(--ink3);line-height:1.5}
+.pc-when i{font-style:normal;color:var(--ink4);margin-right:4px;letter-spacing:.06em}
+.pc-f{display:flex;align-items:center;gap:4px;margin-top:auto;padding:8px 0 2px;flex-wrap:wrap}
+.pc-f i{font-style:normal;font-size:10px;letter-spacing:.14em;color:var(--ink4)}
+.pc-f span{font-size:10px;color:var(--ink3);border:1px solid var(--line2);border-radius:2px;
+  padding:1.0px 4px}
+.pc-f span.no{color:var(--ink4);border-style:dashed}
+
+/* 四格宜搭配 */
+.pairs4{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:0;
+  border:1px solid var(--line);border-radius:3px;overflow:hidden;
+  background:rgba(255,255,255,.26);min-width:0;min-height:0}
+.p4{position:relative;border-right:1px solid var(--line);border-bottom:1px solid var(--line);
+  border-radius:0;background:transparent;
+  padding:8px 8px 8px;min-width:0;display:flex;flex-direction:column;overflow:hidden;
+  text-align:left;transition:background .14s}
+.p4:nth-child(2n){border-right:0}
+.p4:nth-child(n+3){border-bottom:0}
+.p4:hover{background:rgba(255,255,255,.75)}
+.p4 .p4n{display:flex;align-items:center;gap:4px;min-width:0;padding-right:16px}
+.p4 .p4e{font-size:18px;line-height:1;flex-shrink:0;filter:saturate(.88);
+  font-family:"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif}
+.p4 .p4n b{font-family:var(--serif);font-size:14px;font-weight:600;color:var(--ink);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.p4 .p4s{position:absolute;top:5px;right:7px;font-style:normal;font-size:10px;
+  line-height:1;color:var(--color);letter-spacing:.04em}
+.p4 .p4w{margin-top:3.0px;font-size:10px;line-height:1.5;color:var(--ink4);
+  height:3em;overflow:hidden}
+.p4 .p4a{margin-top:auto;padding-top:3.0px;font-size:10px;letter-spacing:.1em;
+  color:var(--ink4);opacity:.5;transition:opacity .14s}
+.p4:hover .p4a,.p4.on .p4a{opacity:1}
+.p4.on{background:#fff;box-shadow:inset 0 0 0 1.5px var(--ink)}
+.p4.on .p4a{color:var(--ink);font-weight:600}
+.p4.empty{display:flex;align-items:center;justify-content:center;color:var(--ink4);
+  font-size:14px;border-style:dashed}
+
+/* 禁忌竖块 */
+.taboo{border:0;border-left:2px solid rgba(140,90,78,.42);border-radius:0;
+  background:linear-gradient(90deg,rgba(140,90,78,.06),rgba(140,90,78,.012) 70%,transparent);
+  padding:8px 4px 8px 12px;min-width:0;display:flex;flex-direction:column;overflow:hidden}
+.taboo .tt-k{font-size:10px;letter-spacing:.2em;color:var(--bad);flex-shrink:0}
+.taboo ul{margin:4px 0 0;padding:0;list-style:none;overflow:hidden}
+.taboo li{font-size:14px;line-height:1.45;color:var(--ink2);padding:3.0px 0 3.0px 8px;
+  position:relative;border-bottom:1px dotted rgba(140,90,78,.2)}
+.taboo li::before{content:"·";position:absolute;left:0;color:var(--bad)}
+.taboo li b{font-weight:600;color:var(--ink);display:block;font-size:14px}
+.taboo li b .te{font-size:14px;line-height:1;margin-right:4px;vertical-align:-1px;
+  filter:saturate(.88);
+  font-family:"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif}
+.taboo li:last-child{border-bottom:0}
+.taboo .tt-f{margin-top:auto;padding-top:4px;font-size:10px;color:var(--ink4);line-height:1.4}
+
+/* ---------- 工具带 ---------- */
+.toolstrip{display:flex;align-items:center;gap:4px;padding:0 8px;height:36px;flex:0 0 auto;
+  border-bottom:1px solid var(--line2);background:var(--paper2);min-width:0}
+.toolstrip .tk{font-size:10px;letter-spacing:.16em;color:var(--ink4);flex-shrink:0}
+.tchips{display:flex;gap:2px;flex-shrink:0}
+.tchips button{height:24px;padding:0 3px;font-size:14px;color:var(--ink3);
+  border:1px solid transparent;border-radius:2px;transition:.14s}
+.tchips button:hover{color:var(--ink);border-color:var(--line2)}
+.tchips button.on{color:var(--paper3);background:var(--ink);border-color:var(--ink)}
+.tsp{flex:1;min-width:6px;display:flex;align-items:center;justify-content:flex-end}
+.toolstrip .tsep{width:1px;height:16px;background:var(--line2);flex-shrink:0}
+.tchips-sea button{min-width:24px;padding:0 3.0px;text-align:center;position:relative}
+/* 当季那颗点一个小点：不加文字，位置也不动 */
+.tchips-sea button[title]::after{content:"";position:absolute;top:4px;right:3px;
+  width:3px;height:3px;border-radius:50%;background:var(--cold)}
+.tchips-sea button[title].on::after{background:var(--paper3)}
+.toolstrip .tend{display:flex;align-items:center;gap:4px;flex-shrink:0}
+.toolstrip .seg{flex-shrink:0}
+.toolstrip .seg button{height:24px;padding:0 6px;font-size:14px}
+.toolstrip .reset{height:24px;padding:0 6px;font-size:14px;flex-shrink:0}
+
+/* ---------- 矩阵区（谱） ---------- */
+.col-m .matrix{margin:0;flex:1;min-height:0;overflow-y:auto;padding:0 16px 8px}
+
+/* ---------- 右栏 ---------- */
+.rblk{padding:0 16px;flex-shrink:0}
+.rblk + .rblk{border-top:1px solid var(--line);margin-top:8px;padding-top:2px}
+.rblk.open{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.col-r .search{margin-top:4px;width:100%}
+.col-r .search input{width:100%;height:28px}
+.r-add{display:flex;flex-direction:column;gap:8px;min-height:0}
+/* 字段不再单独占一列标签，说明交给输入框内的 placeholder */
+.fld{display:grid;grid-template-columns:minmax(0,1fr);align-items:center;gap:8px}
+.fld input,.fld select{height:24px;width:100%;min-width:0;padding:0 8px;font-size:14px;
+  font-family:var(--sans);color:var(--ink);background:rgba(255,255,255,.55);
+  border:1px solid var(--line2);border-radius:3px;outline:none}
+.fld input:focus,.fld select:focus{border-color:var(--ink3);background:#fff}
+.fld .nat-pick{display:flex;gap:3.0px}
+.fld .nat-pick button{flex:1 1 0;height:24px;font-size:14px;color:var(--ink3);
+  border:1px solid var(--line2);border-radius:3px}
+.fld .nat-pick button.on{background:var(--ink);color:var(--paper3);border-color:var(--ink)}
+.add-go{display:flex;gap:8px;margin-top:2px}
+.add-go button{flex:1;height:24px;font-size:14px;letter-spacing:.06em;border-radius:3px}
+.add-go .ok{color:var(--paper3);background:var(--ink);border:1px solid var(--ink)}
+.add-go .ok:hover{background:#000}
+.add-go .hintx{color:var(--ink3);border:1px solid var(--line);background:none}
+.mylist{margin-top:8px;overflow-y:auto;min-height:0;flex:1}
+.mylist .mi{display:flex;align-items:baseline;gap:8px;padding:4px 0;
+  border-bottom:1px dotted var(--line2);font-size:14px;color:var(--ink2)}
+.mylist .mi b{font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis}
+.mylist .mi i{font-style:normal;font-size:10px;color:var(--ink4);flex-shrink:0}
+.mylist .mi .x{margin-left:auto;flex-shrink:0;font-size:14px;color:var(--ink4);padding:0 2px}
+.mylist .mi .x:hover{color:var(--bad)}
+.mylist .none{font-size:14px;color:var(--ink4);padding:8px 0}
+
+/* ---------- 左：推荐食谱 / 自建食谱 ---------- */
+.reco{padding:0 16px;display:flex;flex-direction:column;gap:4px}
+.reco .rc{display:flex;align-items:baseline;gap:4px;padding:4px 8px;min-width:0;
+  border:1px solid var(--line);border-radius:3px;background:rgba(255,255,255,.3);
+  text-align:left;transition:.14s}
+.reco .rc:hover{border-color:var(--line3);background:#fff}
+.reco .rc b{font-size:14px;font-weight:600;color:var(--ink);white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.reco .rc i{font-style:normal;font-size:10px;color:var(--ink4);flex-shrink:0;margin-left:auto}
+.reco .rc span{font-size:10px;color:var(--ink4);flex-shrink:0}
+
+.mnbox{padding:0 16px;display:flex;flex-direction:column;gap:3.0px}
+.mnbox .mn{display:flex;align-items:baseline;gap:4px;padding:4px 0;font-size:14px;
+  color:var(--ink2);border-bottom:1px dotted var(--line2)}
+.mnbox .mn b{font-weight:600;color:var(--ink)}
+.mnbox .mn i{font-style:normal;font-size:10px;color:var(--ink4)}
+.mnbox .mn .x{margin-left:auto;color:var(--ink4);font-size:14px}
+.mnbox .mn .x:hover{color:var(--bad)}
+.mnbox .none{font-size:14px;color:var(--ink4);line-height:1.6;padding:2px 0}
+.mnbox .add{height:24px;margin-top:2px;font-size:14px;color:var(--ink3);
+  border:1px dashed var(--line2);border-radius:3px}
+.mnbox .add:hover{color:var(--ink);border-color:var(--line3);border-style:solid}
+
+/* ---------- 底部制作流程 ---------- */
+.flowbar{display:flex;align-items:center;gap:12px;padding:0 20px;height:44px;
+  border-top:1px solid var(--line2);background:var(--paper2);min-width:0}
+.flowbar .fb-k{font-size:10px;letter-spacing:.2em;color:var(--ink4);flex-shrink:0}
+.flowbar ol{margin:0;padding:0;list-style:none;display:flex;align-items:center;
+  gap:0;min-width:0;overflow:hidden}
+.flowbar li{display:flex;align-items:center;font-size:14px;color:var(--ink3);white-space:nowrap}
+.flowbar li b{font-family:var(--num);font-weight:400;color:var(--ink2);margin-right:3.0px}
+.flowbar li::after{content:"→";margin:0 8px;color:var(--ink4);font-size:10px}
+.flowbar li:last-child::after{display:none}
+.flowbar .fb-note{margin-left:auto;font-size:10px;color:var(--ink4);white-space:nowrap;
+  flex-shrink:0;letter-spacing:.02em}
+
+/* ---------- 手机 / 窄屏 ---------- */
+@media (max-width: 900px){
+  .app{height:auto;display:block}
+  .ph{grid-template-columns:1fr;text-align:left}
+  .ph-l{display:none}
+  /* 手机：标题与金句分两行，金句不再被挤成省略号 */
+  .ph{grid-template-columns:1fr}
+  .ph-r{border-left:0;border-top:1px solid var(--line2);justify-content:flex-start;
+    padding-top:4px;padding-bottom:4px}
+  .ph-c{text-align:left;padding-left:16px;padding-right:16px;padding-bottom:0}
+  .ph-c h1{font-size:26px}
+  .mgrid{display:block}
+  .col-l,.col-m,.col-r{border:0;display:block;overflow:visible;padding:0 0 8px}
+  .col-m{border-top:1px solid var(--line2);border-bottom:1px solid var(--line2)}
+.pickrow{grid-template-columns:1fr;gap:8px;padding:8px 12px;
+    height:auto;flex:0 0 auto}
+  .pickrow > *{height:auto;min-height:0}
+  .pairs4{grid-template-rows:auto auto}
+  .taboo{min-height:0}
+  .taboo ul{display:block}
+  .toolstrip{height:auto;flex-wrap:wrap;padding:8px 12px;gap:8px}
+  .toolstrip .tsp{display:none}
+  /* 不再强制整行：胶囊够窄时和按钮同处一行（作品集 iframe 里就是这种情况） */
+  .toolstrip .twrap{flex-wrap:wrap;row-gap:4px}
+  .toolstrip .tend{margin-left:auto}
+  .toolstrip .tchips{flex-wrap:wrap;row-gap:4px}
+  .col-m .matrix{overflow:visible;padding:0 12px 12px}
+  .rblk{padding:0 12px}
+  .rblk.open{display:block;overflow:visible}
+  .mylist{overflow:visible}
+  .flowbar{height:auto;flex-wrap:wrap;padding:8px 12px;gap:8px}
+  .flowbar ol{flex-wrap:wrap;row-gap:4px}
+  .flowbar .fb-note{width:100%;margin-left:0}
+}
+/* 真手机宽度（<620）：胶囊行占满整行，按钮落到下一行右侧 */
+@media (max-width: 620px){
+  .toolstrip .twrap{width:100%}
+}
+
+@media (max-width: 1180px) and (min-width: 901px){
+  .mgrid{grid-template-columns:238px minmax(0,1fr) 282px}
+  .pickrow{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) 100px}
+}
+
+/* 嵌进作品集时 iframe 只有 ~1170 宽：左栏放不下整句，只留数据来源 */
+@media (max-width:1240px) and (min-width:901px){
+  .ph-l .ph-sep,.ph-l .ph-d{display:none}
+}
+
+/* 窄桌面：中栏装不下「14 颗胶囊 + 3 个按钮」（约 700px），工具带改为折行，
+   计数与按钮落到第二行右端。折行高度随视口固定，不会随筛选抖。 */
+@media (max-width: 1250px) and (min-width: 901px){
+  .toolstrip{height:auto;min-height:36px;flex-wrap:wrap;row-gap:4px;padding:4px 10px;gap:4px}
+  /* 计数已去掉，再把胶囊收紧一点，让 901~1250 这一段也尽量保持一行 */
+  .toolstrip .tchips{gap:1px}
+  .toolstrip .tchips button{padding:0 3px}
+  .toolstrip .tchips-sea button{padding:0 2px}
+  /* 折行后：胶囊在上，按钮组靠右。tsp 不再占满一整行，否则按钮会被顶到左侧 */
+  .toolstrip .tsp{flex:1 1 auto;min-width:0;justify-content:flex-end;order:0}
+  .toolstrip .tend{margin-left:auto}
+  /* 960 附近中栏只有 ~440px，14 颗胶囊一排放不下：允许组内换行，不再横向顶破 */
+  .toolstrip .twrap{flex-wrap:wrap;row-gap:4px}
+  .toolstrip .tchips{flex-wrap:wrap;row-gap:4px}
+}
+
+/* 窄桌面（901~1100）：中栏只有 ~480px，三块横排会把选中卡压到 170px、内容撑爆。
+   改成两行：选中卡 + 四格 在上，禁忌横跨在下，高度回到自适应。 */
+@media (max-width: 1100px) and (min-width: 901px){
+  .pickrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto;
+    height:auto;flex:0 0 auto;row-gap:8px}
+  .pickrow > *{height:auto;min-height:0}
+  #pickcard{grid-column:1;grid-row:1}
+  #pairs4{grid-column:2;grid-row:1}
+  #taboo{grid-column:1 / -1;grid-row:2}
+  .rblk.person{height:auto}
+}
+
+.col-l .balance{margin:8px 16px 0;padding:8px 8px;border-radius:4px}
+.col-l .balance h3{margin:0 0 4px}
+.col-l .balance .bnote{display:none}
+.season .row b{font-weight:600;color:var(--ink)}
+.rblk .blk-sec{padding:12px 0 8px}
+
+/* ---------- 右栏顶部：这一桌画像（高度跟中栏上半锁死，搜索框才能对准筛选栏） ---------- */
+.rblk.person{height:var(--pickh);padding:0 16px 8px;display:flex;flex-direction:column;
+  gap:8px;overflow:hidden}
+.rblk.person + .rblk{margin-top:0;padding-top:2px;border-top:0}
+/* 搜索块不再带标题：输入框要跟中栏筛选栏在同一条水平线上 */
+.rblk.person + .rblk .blk-sec{display:none}
+/* 一位家人一条，当前正在编辑的那条是深底；点条切换，点 × 去掉 */
+.pp-members{display:flex;flex-wrap:wrap;gap:4px;min-width:0;max-height:44px;overflow:auto}
+.pp-mem{display:inline-flex;align-items:center;gap:3px;border:1px solid var(--line);
+  border-radius:2px;background:transparent;padding:1px 4px;
+  font-size:10px;line-height:1.5;color:var(--ink3);cursor:pointer;max-width:100%}
+.pp-mem:hover{border-color:var(--line3);color:var(--ink)}
+.pp-mem.on{border-color:var(--ink);background:var(--ink);color:var(--paper3)}
+.pp-mem b{font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pp-mem .x{border:0;background:none;padding:0 1px;font-family:inherit;font-size:10px;
+  line-height:1;color:inherit;opacity:.55;cursor:pointer}
+.pp-mem .x:hover{opacity:1}
+.pp-mem.on .x:hover{color:#f0c9c0}
+.pp-row{display:flex;align-items:center;gap:8px;min-width:0}
+.pp-row i{font-style:normal;font-size:10px;letter-spacing:.1em;color:var(--ink4);
+  flex-shrink:0;width:26px;white-space:nowrap}
+.pp-chips{display:flex;flex-wrap:wrap;gap:4px;min-width:0}
+.pp-chips button{border:1px solid var(--line);border-radius:2px;background:transparent;
+  font-size:10px;line-height:1.5;color:var(--ink3);padding:0 4px;cursor:pointer;
+  font-family:inherit;transition:border-color .12s,color .12s,background .12s}
+.pp-chips button:hover{border-color:var(--line3);color:var(--ink)}
+.pp-chips button.on{border-color:var(--ink);background:var(--ink);color:var(--paper3)}
+/* 加人：整行一个按钮 */
+.pp-add{height:24px;border:1px solid var(--line2);border-radius:2px;background:transparent;
+  color:var(--ink2);font-size:10px;font-family:inherit;letter-spacing:.1em;
+  cursor:pointer;transition:border-color .12s,color .12s,background .12s}
+.pp-add:hover{border-color:var(--ink);color:var(--ink);background:rgba(255,255,255,.5)}
+.pp-tip{margin-top:auto;font-size:10px;line-height:1.4;color:var(--ink3);
+  border-left:2px solid var(--line2);padding-left:8px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+
+/* ---------- 明细表：中栏区域内切换 ---------- */
+.tableview{display:none;flex:1;min-height:0;flex-direction:column;overflow:hidden;
+  border-top:1px solid var(--line2);margin-top:0}
+.app[data-view="table"] .matrix{display:none}
+.app[data-view="table"] .tableview{display:flex}
+
+.twrap{display:flex;align-items:center;gap:8px;min-width:0}
+#tbTools{display:none}
+#tbTools .hint{margin-left:8px;font-size:10px;color:var(--ink4);white-space:nowrap;letter-spacing:.02em}
+.app[data-view="table"] #tbTools{display:flex}
+/* 类别做成下拉：六颗胶囊会把工具带撑爆 */
+.catsel{height:24px;padding:0 16px 0 4px;font-size:14px;font-family:inherit;color:var(--ink3);
+  border:1px solid transparent;border-radius:2px;background:transparent;cursor:pointer;
+  appearance:none;-webkit-appearance:none;
+  background-image:
+    linear-gradient(45deg,transparent 50%,var(--ink4) 50%),
+    linear-gradient(135deg,var(--ink4) 50%,transparent 50%);
+  background-position:calc(100% - 9px) 10px, calc(100% - 5px) 10px;
+  background-size:4px 3px, 4px 3px;background-repeat:no-repeat;
+  transition:.14s}
+.catsel:hover{color:var(--ink);border-color:var(--line2)}
+.catsel:focus{outline:none;border-color:var(--line3)}
+
+.tb-scroll{flex:1;min-height:0;overflow:auto}
+table.tb{width:100%;min-width:0;table-layout:fixed;border-collapse:collapse;font-size:14px}
+/* 列宽集中在这里：手机砍列后能重新分配，不会被 JS 的行内宽度锁死 */
+.tb col[data-k="no"]{width:4%}
+.tb col[data-k="n"] {width:11%}
+.tb col[data-k="s"] {width:6%}
+.tb col[data-k="w"] {width:7%}
+.tb col[data-k="c"] {width:8%}
+.tb col[data-k="g"] {width:9%}
+.tb col[data-k="e"] {width:26%}
+.tb col[data-k="p"] {width:16%}
+.tb col[data-k="a"] {width:13%}
+.tb thead th{padding:8px 8px;font-size:10px;letter-spacing:.1em}
+.tb tbody td{padding:4px 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tb .c-nm b{font-size:14px}
+.tb .c-ef,.tb .c-p,.tb .c-a{font-size:14px;line-height:1.4}
+.tb .nt{height:16px;padding:0 4px;font-size:10px;border-radius:8px;gap:3.0px}
+.tb .nt::before{width:3px;height:3px}
+.tb .pp,.tb .pd,.tb .c-p,.tb .c-a{color:var(--ink3)}
+.tb .c-p{color:var(--bad)}
+
+/* 中栏变窄时，计数让位给筛选项，别被压成半截 */
+@media (max-width: 1340px) and (min-width: 901px){
+  #tbTools .hint{display:none}
+}
+
+@media (max-width: 900px){
+  table.tb{font-size:14px}
+  /* 手机上砍掉三列长文本，只留能一眼读的 */
+  .tb th[data-k="g"],.tb th[data-k="p"],.tb th[data-k="a"],
+  .tb td.c-g,.tb td.c-p,.tb td.c-a{display:none}
+  /* 隐藏的列必须同时把宽度压到 0，否则 table-layout:fixed 仍给它们留位置 */
+  .tb col[data-k="g"],.tb col[data-k="p"],.tb col[data-k="a"]{width:0}
+  .tb col[data-k="no"]{width:20px}
+  .tb col[data-k="n"] {width:24%}
+  .tb col[data-k="s"] {width:15%}
+  .tb col[data-k="w"] {width:13%}
+  .tb col[data-k="c"] {width:16%}
+  .tb col[data-k="e"] {width:32%}
+  .tb thead th{padding:4px 4px}
+  .tb tbody td{padding:4px 4px}
+}
+</style>
+</head>
+
+
+
+<body>
+<div class="app" id="app" data-view="board">
+
+  <!-- 报头：一行到底（来源+日期 / 今日菜单 / 金句） -->
+  <header class="ph">
+    <div class="ph-cell ph-l">
+      <span class="ph-v">《黄帝内经》食养条文 · 常用食材性味表</span>
+      <span class="ph-sep">·</span>
+      <span class="ph-d">更新 2026年12月9日 · 共 <b id="total">91</b> 味</span>
+    </div>
+    <div class="ph-cell ph-c">
+      <h1>今日菜单</h1>
+    </div>
+    <div class="ph-cell ph-r">
+      <span class="ph-sub">食其时，百骸理 —— 这一顿怎么搭</span>
+    </div>
+  </header>
+
+  <main class="mgrid">
+    <!-- 左：此刻 / 推荐食谱 / 自建食谱 / 性味刻度 -->
+    <aside class="col col-l">
+      <div class="lsec">
+        <div class="blk-sec"><span class="no">01</span><h2>此刻</h2></div>
+        <div class="season" id="season"></div>
+      </div>
+      <div class="lsec">
+        <div class="blk-sec"><span class="no">02</span><h2>推荐食谱</h2><span class="hint">按节气</span></div>
+        <div class="reco" id="reco"></div>
+      </div>
+      <div class="lsec">
+        <div class="blk-sec"><span class="no">03</span><h2>自建食谱</h2><span class="hint">存本地</span></div>
+        <div class="mnbox" id="mine"></div>
+      </div>
+      <div class="lsec">
+        <div class="blk-sec"><span class="no">04</span><h2>性味刻度</h2><span class="hint">点一档筛</span></div>
+        <div class="scale" id="scale"></div>
+        <div class="balance" id="balance"></div>
+      </div>
+    </aside>
+
+    <!-- 中：选中卡 + 四格宜搭配 + 禁忌 -->
+    <section class="col col-m">
+      <div class="pickrow">
+        <div class="pickcard" id="pickcard"></div>
+        <div class="pairs4" id="pairs4"></div>
+        <div class="taboo" id="taboo"></div>
+      </div>
+
+      <div class="toolstrip">
+        <!-- 公共筛选：季节 / 性 / 体质，切看板与明细表都不动 -->
+        <div class="twrap" id="bdTools">
+          <div class="tchips tchips-sea" id="sflt"></div>
+          <span class="tsep"></span>
+          <div class="tchips" id="tbnat"></div>
+          <span class="tsep"></span>
+          <div class="tchips" id="bodies"></div>
+        </div>
+        <!-- 明细表专属：类别 -->
+        <div class="twrap" id="tbTools">
+          <span class="tsep"></span>
+          <select class="catsel" id="tbcat" aria-label="类别"></select>
+        </div>
+        <div class="tsp"></div>
+        <!-- 视图切换 + 重置 包成一组：折行时整组一起靠右，不会被拆到两行 -->
+        <div class="tend">
+          <div class="seg" id="seg">
+            <button data-v="board" class="on">看板</button>
+            <button data-v="table">明细表</button>
+          </div>
+          <button class="reset" id="reset">重置</button>
+        </div>
+      </div>
+
+      <div class="matrix" id="matrix"></div>
+
+      <!-- 明细表：就在这块区域里显示，不换整页 -->
+      <section class="tableview" id="tableview">
+        <div class="tb-scroll">
+          <table class="tb"><colgroup id="tbcol"></colgroup><thead id="tbhead"></thead><tbody id="tbody"></tbody></table>
+        </div>
+      </section>
+    </section>
+
+    <!-- 右：这一桌画像 / 搜索食物 / 新加食物 -->
+    <aside class="col col-r">
+      <div class="rblk person">
+        <div class="blk-sec"><span class="no">人</span><h2>这一桌</h2><span class="hint" id="ppcount">1 人</span></div>
+        <div class="pp-members" id="ppmembers"></div>
+        <div class="pp-row"><i>年龄</i><div class="pp-chips" id="ppage"></div></div>
+        <div class="pp-row"><i>体质</i><div class="pp-chips" id="ppbody"></div></div>
+        <button class="pp-add" id="ppadd">＋ 再加一位</button>
+        <div class="pp-tip" id="pptip"></div>
+      </div>
+
+      <div class="rblk">
+        <div class="blk-sec"><span class="no">搜</span><h2>搜索食物</h2></div>
+        <div class="search">
+          <svg viewBox="0 0 16 16"><circle cx="6.5" cy="6.5" r="4.5"/><path d="M10 10l4 4"/></svg>
+          <input id="q" type="text" placeholder="搜菜名，也能搜「上火」" autocomplete="off">
+        </div>
+      </div>
+
+      <div class="rblk open">
+        <div class="blk-sec"><span class="no">填</span><h2>新加食物</h2><span class="hint">填报表</span></div>
+        <div class="r-add">
+          <div class="fld"><input id="an" type="text" placeholder="食物名，如 荠菜" maxlength="8"></div>
+          <div class="fld">
+            <div class="nat-pick" id="anat">
+              <button data-n="寒">寒</button><button data-n="凉">凉</button>
+              <button data-n="平" class="on">平</button><button data-n="温">温</button>
+              <button data-n="热">热</button>
+            </div>
+          </div>
+          <div class="fld"><input id="aw" type="text" placeholder="味，如 甘 / 苦" maxlength="6"></div>
+          <div class="fld">
+            <select id="ac">
+              <option value="谷物">类：谷物</option><option value="蔬菜">类：蔬菜</option>
+              <option value="水果">类：水果</option><option value="肉禽蛋">类：肉禽蛋</option>
+              <option value="水产">类：水产</option><option value="调味饮品">类：调味饮品</option>
+            </select>
+          </div>
+          <div class="fld"><input id="ag" type="text" placeholder="归经，如 脾、胃" maxlength="10"></div>
+          <div class="fld"><input id="ae" type="text" placeholder="功效，如 健脾利水" maxlength="18"></div>
+          <div class="add-go">
+            <button class="ok" id="addok">加入谱</button>
+            <button class="hintx" id="addclr">清空</button>
+          </div>
+          <div class="mylist" id="addlist"></div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- 底部：制作流程 -->
+  <footer class="flowbar">
+    <span class="fb-k">制作流程</span>
+    <ol>
+      <li><b>1</b>取时令</li>
+      <li><b>2</b>选一味主料</li>
+      <li><b>3</b>看宜配与禁忌</li>
+      <li><b>4</b>存成自建食谱</li>
+      <li><b>5</b>回明细表核一遍</li>
+    </ol>
+    <span class="fb-note">性味为传统食养整理，有流派差异；本页不是医疗建议</span>
+  </footer>
+
+  <!-- 明细表视图 -->
+</div>
+
+<script>
+
+"use strict";
+const F = [{"n":"大米","s":"平","w":"甘","g":["脾","胃"],"e":"补中益气、健脾和胃","c":"谷物"},{"n":"小米","s":"凉","w":"甘","g":["脾","胃"],"e":"健脾和胃、滋阴除烦","c":"谷物"},{"n":"糯米","s":"温","w":"甘","g":["脾","胃"],"e":"温补脾胃、固表止汗","c":"谷物"},{"n":"玉米","s":"平","w":"甘","g":["胃","膀胱"],"e":"调中开胃、利水渗湿","c":"谷物"},{"n":"小麦","s":"凉","w":"甘","g":["心","脾"],"e":"养心安神、除热止渴","c":"谷物"},{"n":"大麦","s":"凉","w":"甘","g":["脾","胃"],"e":"和胃消食、宽肠利水","c":"谷物"},{"n":"荞麦","s":"凉","w":"甘","g":["脾","胃"],"e":"消积下气、降血脂","c":"谷物"},{"n":"燕麦","s":"平","w":"甘","g":["脾","胃"],"e":"滑肠通便、降脂饱腹","c":"谷物"},{"n":"薏米","s":"凉","w":"甘","g":["脾","肺"],"e":"利水渗湿、健脾除痹","c":"谷物","pair":[["红豆","一利水一健脾，祛湿经典，水肿体质常用"]],"avoid":[["孕妇","薏米性走下，传统认为孕期慎用"]]},{"n":"红豆","s":"平","w":"甘酸","g":["心","小肠"],"e":"利水消肿、解毒排脓","c":"谷物","pair":[["薏米","同为祛湿，一平一凉不伤脾"]]},{"n":"绿豆","s":"寒","w":"甘","g":["心","胃"],"e":"清热解毒、消暑利尿","c":"谷物","pair":[["南瓜","南瓜温中，缓和绿豆寒性，夏日常配"],["陈皮","理气化湿，减绿豆胀气"]],"avoid":[["冰饮同食","寒上加寒，易腹泻"]]},{"n":"黑豆","s":"平","w":"甘","g":["肾","脾"],"e":"补肾益阴、活血利水","c":"谷物"},{"n":"苦瓜","s":"寒","w":"苦","g":["心","脾","胃"],"e":"清暑解毒、明目降糖","c":"蔬菜","pair":[["辣椒","辛热相制，苦寒不伤胃，苦瓜炒辣椒是正解"],["豆豉","和胃增香，压住苦味"]],"avoid":[["黄瓜","同属寒凉，凉拌双寒最伤脾，别一盘两吃"]]},{"n":"黄瓜","s":"凉","w":"甘","g":["胃","大肠"],"e":"清热利水、生津止渴","c":"蔬菜","pair":[["蒜泥","蒜温能制黄瓜之凉，凉拌更妥"]]},{"n":"冬瓜","s":"凉","w":"甘","g":["肺","大肠"],"e":"利水消肿、清热化痰","c":"蔬菜","pair":[["虾皮","冬瓜利水、虾皮温补，汤品经典"],["排骨","平性打底，凉性冬瓜不伤胃"]]},{"n":"白萝卜","s":"凉","w":"辛甘","g":["肺","胃"],"e":"下气消食、化痰宽中","c":"蔬菜","pair":[["羊肉","羊肉温热易上火，萝卜下气解腻，绝配"],["生姜","同入肺胃，散寒止咳"]]},{"n":"胡萝卜","s":"平","w":"甘","g":["脾","肺"],"e":"健脾消食、养肝明目","c":"蔬菜"},{"n":"白菜","s":"凉","w":"甘","g":["肠","胃"],"e":"清热除烦、通利肠胃","c":"蔬菜"},{"n":"菠菜","s":"凉","w":"甘","g":["肠","胃"],"e":"养血润燥、通便","c":"蔬菜","avoid":[["豆腐","草酸遇钙易结块，菠菜先焯水再配"]]},{"n":"芹菜","s":"凉","w":"甘","g":["肝","胃"],"e":"平肝清热、降压通便","c":"蔬菜"},{"n":"韭菜","s":"温","w":"辛","g":["肾","胃"],"e":"温中行气、补肾助阳","c":"蔬菜","pair":[["鸡蛋","一温一平，韭菜炒蛋温而不燥"],["虾仁","温阳相合，冬季常用"]]},{"n":"生姜","s":"温","w":"辛","g":["肺","脾","胃"],"e":"发汗解表、温中止呕","c":"蔬菜","pair":[["红枣","温中补血，姜枣汤暖脾胃"],["螃蟹","蟹大寒，姜汁姜末是标配"]]},{"n":"大蒜","s":"温","w":"辛","g":["脾","胃","肺"],"e":"解毒杀虫、温中健胃","c":"蔬菜","pair":[["黄瓜","蒜泥拌黄瓜，温凉互制"]]},{"n":"葱","s":"温","w":"辛","g":["肺","胃"],"e":"通阳发汗、散寒解毒","c":"蔬菜"},{"n":"洋葱","s":"温","w":"辛","g":["肺","胃"],"e":"散寒健胃、降脂","c":"蔬菜"},{"n":"辣椒","s":"热","w":"辛","g":["心","脾"],"e":"温中散寒、开胃消食","c":"蔬菜","pair":[["苦瓜","以寒制热，苦瓜炒辣椒"],["豆腐","凉性打底，麻辣配豆腐不燥"]],"avoid":[["白酒","热上加热，胃黏膜双重刺激"]]},{"n":"南瓜","s":"温","w":"甘","g":["脾","胃"],"e":"补中益气、温胃","c":"蔬菜","pair":[["绿豆","温寒相配，南瓜绿豆汤解暑不伤脾"]]},{"n":"山药","s":"平","w":"甘","g":["脾","肺","肾"],"e":"补脾养胃、生津益肺","c":"蔬菜","pair":[["排骨","平补打底，脾胃虚弱者稳当"]]},{"n":"土豆","s":"平","w":"甘","g":["脾","胃"],"e":"和胃健脾、益气","c":"蔬菜"},{"n":"莲藕","s":"平","w":"甘","g":["心","脾","胃"],"e":"生用清热、熟用健脾","c":"蔬菜"},{"n":"茄子","s":"凉","w":"甘","g":["脾","胃","大肠"],"e":"清热活血、消肿","c":"蔬菜"},{"n":"番茄","s":"凉","w":"甘酸","g":["胃","肝"],"e":"生津止渴、健胃消食","c":"蔬菜"},{"n":"香菇","s":"平","w":"甘","g":["脾","胃"],"e":"健脾益气、扶正","c":"蔬菜"},{"n":"木耳","s":"平","w":"甘","g":["肺","胃","大肠"],"e":"润肺滑肠、凉血","c":"蔬菜"},{"n":"西瓜","s":"寒","w":"甘","g":["心","胃","膀胱"],"e":"清热解暑、除烦止渴","c":"水果","avoid":[["冰镇","寒上加寒，脾胃虚寒者易腹泻"]]},{"n":"梨","s":"凉","w":"甘","g":["肺","胃"],"e":"润燥生津、清热化痰","c":"水果","pair":[["川贝","润肺止咳的经典组合"],["冰糖","润燥不伤脾"]],"avoid":[["螃蟹","同属寒凉，同食易伤脾胃"]]},{"n":"香蕉","s":"寒","w":"甘","g":["胃","大肠"],"e":"清热润肠、解毒","c":"水果"},{"n":"柿子","s":"寒","w":"甘","g":["肺","脾","胃"],"e":"润肺清燥、涩肠止血","c":"水果","avoid":[["螃蟹","鞣酸遇蛋白易结块，传统列为相忌"],["空腹","空腹吃易形成胃石"]]},{"n":"苹果","s":"平","w":"甘","g":["脾","胃"],"e":"生津润肺、健脾","c":"水果"},{"n":"葡萄","s":"平","w":"甘酸","g":["肺","脾","肾"],"e":"补气血、强筋骨","c":"水果"},{"n":"桃","s":"温","w":"甘酸","g":["肠","胃"],"e":"活血润肠、生津","c":"水果"},{"n":"樱桃","s":"温","w":"甘","g":["脾","肝"],"e":"补血养颜、祛风","c":"水果"},{"n":"荔枝","s":"温","w":"甘","g":["脾","肝"],"e":"养血健脾、温中","c":"水果","avoid":[["大量空腹","荔枝性温糖高，空腹多食易不适"]]},{"n":"龙眼","s":"温","w":"甘","g":["心","脾"],"e":"补心脾、养血安神","c":"水果"},{"n":"榴莲","s":"热","w":"甘","g":["脾","胃"],"e":"温阳散寒、滋补","c":"水果","pair":[["山竹","一热一凉，热带水果的经典平衡"]],"avoid":[["酒","热性叠加，易上火"]]},{"n":"柚子","s":"凉","w":"甘酸","g":["胃","肺"],"e":"消食化痰、理气","c":"水果"},{"n":"山楂","s":"温","w":"酸甘","g":["脾","胃","肝"],"e":"消食化积、活血散瘀","c":"水果","avoid":[["空腹","酸度高，胃酸多者慎空腹食用"]]},{"n":"橙子","s":"凉","w":"甘酸","g":["胃","肺"],"e":"生津止渴、理气","c":"水果"},{"n":"猪肉","s":"平","w":"甘咸","g":["脾","胃","肾"],"e":"滋阴润燥、补虚","c":"肉禽蛋"},{"n":"牛肉","s":"温","w":"甘","g":["脾","胃"],"e":"补中益气、强筋骨","c":"肉禽蛋","pair":[["白萝卜","萝卜下气解腻，牛肉萝卜汤温而不燥"]]},{"n":"羊肉","s":"温","w":"甘","g":["脾","胃","肾"],"e":"温中暖肾、补虚益气","c":"肉禽蛋","pair":[["白萝卜","解腻下气，羊肉萝卜是标配"],["生姜","温中散寒，冬季暖身"]],"avoid":[["辣椒","温上加温，易上火"]]},{"n":"鸡肉","s":"温","w":"甘","g":["脾","胃"],"e":"温中补脾、益气养血","c":"肉禽蛋","pair":[["山药","平补脾胃，鸡汤不腻"]]},{"n":"鸭肉","s":"凉","w":"甘咸","g":["脾","胃","肺"],"e":"滋阴养胃、利水消肿","c":"肉禽蛋","pair":[["山药","凉补相遇不伤脾，鸭汤更稳"],["冬瓜","利水同向，暑天清补"]]},{"n":"鹅肉","s":"平","w":"甘","g":["脾","胃"],"e":"益气补虚、和胃止渴","c":"肉禽蛋"},{"n":"兔肉","s":"凉","w":"甘","g":["脾","胃"],"e":"凉血解毒、补中益气","c":"肉禽蛋"},{"n":"鸡蛋","s":"平","w":"甘","g":["心","肾"],"e":"养血安神、滋阴润燥","c":"肉禽蛋","pair":[["韭菜","一平一温，韭菜炒蛋温而不燥"]]},{"n":"鸭蛋","s":"凉","w":"甘","g":["肺"],"e":"滋阴清肺、降火","c":"肉禽蛋"},{"n":"鹌鹑蛋","s":"平","w":"甘","g":["脾","胃"],"e":"补虚健胃、养颜","c":"肉禽蛋"},{"n":"猪肝","s":"温","w":"甘苦","g":["肝"],"e":"补肝养血、明目","c":"肉禽蛋"},{"n":"猪蹄","s":"平","w":"甘咸","g":["脾","胃"],"e":"滋阴润肤、通乳","c":"肉禽蛋"},{"n":"螃蟹","s":"寒","w":"咸","g":["肝","肾"],"e":"清热散血、续筋接骨","c":"水产","pair":[["生姜","蟹性大寒，姜末姜醋汁是稳压器"],["紫苏","解鱼蟹毒，蒸蟹常用"]],"avoid":[["柿子","寒性叠加且鞣酸结块"],["冰啤酒","寒上加寒，痛风人群尤其不宜"]]},{"n":"虾","s":"温","w":"甘","g":["肝","肾"],"e":"温阳补肾、通乳","c":"水产","pair":[["冬瓜","冬瓜利水、虾温补，汤清不腻"]]},{"n":"鲫鱼","s":"平","w":"甘","g":["脾","胃"],"e":"健脾利水、通乳","c":"水产"},{"n":"鲤鱼","s":"平","w":"甘","g":["脾","胃"],"e":"利水消肿、下气通乳","c":"水产"},{"n":"带鱼","s":"温","w":"甘","g":["脾","胃"],"e":"补虚养肝、暖胃","c":"水产"},{"n":"黄鳝","s":"温","w":"甘","g":["肝","脾","肾"],"e":"补虚损、强筋骨","c":"水产"},{"n":"田螺","s":"寒","w":"甘咸","g":["胃","膀胱"],"e":"清热利水、明目","c":"水产"},{"n":"蛤蜊","s":"寒","w":"咸","g":["胃","肝"],"e":"滋阴利水、化痰","c":"水产"},{"n":"海带","s":"寒","w":"咸","g":["肝","胃"],"e":"软坚散结、消痰利水","c":"水产","pair":[["排骨","海带偏寒，排骨平补，汤更稳"]]},{"n":"紫菜","s":"寒","w":"甘咸","g":["肺"],"e":"化痰软坚、清热利水","c":"水产"},{"n":"牡蛎","s":"凉","w":"咸","g":["肝","肾"],"e":"滋阴潜阳、安神","c":"水产"},{"n":"鲈鱼","s":"平","w":"甘","g":["脾","胃","肝"],"e":"补肝肾、益脾胃","c":"水产"},{"n":"胡椒","s":"热","w":"辛","g":["胃","大肠"],"e":"温中散寒、下气消痰","c":"调味饮品","pair":[["猪肚","胡椒猪肚汤，温胃经典"]]},{"n":"花椒","s":"温","w":"辛","g":["脾","胃"],"e":"温中止痛、除湿","c":"调味饮品"},{"n":"桂皮","s":"热","w":"辛甘","g":["脾","肾"],"e":"温阳散寒、通脉","c":"调味饮品"},{"n":"八角","s":"温","w":"辛","g":["脾","胃"],"e":"温中理气、和胃","c":"调味饮品"},{"n":"蜂蜜","s":"平","w":"甘","g":["脾","肺","大肠"],"e":"润燥通便、缓中","c":"调味饮品"},{"n":"红糖","s":"温","w":"甘","g":["脾","胃"],"e":"温中补血、散寒","c":"调味饮品"},{"n":"白糖","s":"平","w":"甘","g":["脾"],"e":"生津润燥、调味","c":"调味饮品"},{"n":"绿茶","s":"凉","w":"苦甘","g":["心","胃"],"e":"清热提神、消食化痰","c":"调味饮品","avoid":[["空腹","茶多酚刺激胃，空腹易心慌"]]},{"n":"红茶","s":"温","w":"甘","g":["脾","胃"],"e":"暖胃散寒、助消化","c":"调味饮品"},{"n":"咖啡","s":"温","w":"苦","g":["心"],"e":"提神醒脑、促代谢","c":"调味饮品"},{"n":"豆浆","s":"凉","w":"甘","g":["脾","胃"],"e":"清热润燥、补虚","c":"调味饮品"},{"n":"牛奶","s":"平","w":"甘","g":["心","肺","胃"],"e":"补虚损、润肠","c":"调味饮品"},{"n":"醋","s":"温","w":"酸","g":["肝","胃"],"e":"散瘀止血、开胃","c":"调味饮品"},{"n":"黄酒","s":"温","w":"辛甘","g":["心","肝"],"e":"温通经脉、散寒","c":"调味饮品"},{"n":"豆豉","s":"平","w":"苦","g":["肺","胃"],"e":"解表除烦、和胃","c":"调味饮品"},{"n":"紫苏","s":"温","w":"辛","g":["肺","脾"],"e":"解表散寒、行气和胃","c":"蔬菜"},{"n":"山竹","s":"凉","w":"甘","g":["脾"],"e":"清热降火、生津","c":"水果"},{"n":"陈皮","s":"温","w":"辛苦","g":["脾","肺"],"e":"理气健脾、燥湿化痰","c":"调味饮品"},{"n":"红枣","s":"温","w":"甘","g":["脾","胃"],"e":"补中益气、养血安神","c":"水果"}];
+const NAT = ["寒","凉","平","温","热"];
+const CATS = ["谷物","蔬菜","水果","肉禽蛋","水产","调味饮品"];
+const BY = {};
+F.forEach(function(f){ BY[f.n] = f; });
+
+const S = { sel: 0, pick: null, nat: null, cat: null, body: "平和", q: "",
+            person: { members: [{ age: "青年", body: "平和" }], cur: 0 },
+            view: "board", sortKey: "s", sortAsc: true };
+let BOOT = true;   // 首屏自动选中时不要触发手机端的滚动
+
+const BODIES = {
+  "平和": { dim: [], note: "不挑食，按季节和当下状态加减就好。" },
+  "阳虚": { dim: ["寒","凉"], note: "怕冷、手脚凉、易腹泻：寒凉少碰，多用姜葱蒜胡椒。" },
+  "阴虚": { dim: ["温","热"], note: "口干、手心热、易上火：温热少吃，多配凉润。" },
+  "湿热": { dim: ["温","热"], note: "口苦、易长痘、大便黏：以清利为主，少油少辣。" },
+  "气虚": { dim: ["寒","凉"], note: "乏力、易汗、胃口弱：生冷伤气，温热平补更稳。" }
+};
+
+const el = function(id){ return document.getElementById(id); };
+const natIdx = function(s){ return NAT.indexOf(s); };
+const colorOf = function(s){
+  return { "寒":"var(--cold)", "凉":"var(--cool)", "平":"var(--neu)", "温":"var(--warm)", "热":"var(--hot)" }[s];
+};
+
+/* ---------- 谱 ---------- */
+function renderMatrix(){
+  const box = el("matrix");
+  let h = "";
+  CATS.forEach(function(cat){
+    const list = F.map(function(f, i){ return [f, i]; })
+                  .filter(function(p){ return p[0].c === cat; })
+                  .sort(function(a, b){
+                    return natIdx(a[0].s) - natIdx(b[0].s) ||
+                           a[0].n.localeCompare(b[0].n, "zh");
+                  });
+    h += '<div class="mgroup" data-cat="' + cat + '">' +
+      '<div class="mgt"><span>' + cat + '</span><em>' + list.length + '</em></div>' +
+      '<div class="mlist">' +
+        list.map(function(p){
+          const f = p[0], i = p[1];
+          return '<button class="f" data-i="' + i + '" style="--c:' + colorOf(f.s) + '">' +
+            '<span class="dot"></span>' + f.n + '<i>' + f.s + '</i></button>';
+        }).join("") +
+      '</div></div>';
+  });
+  box.innerHTML = h +
+    '<div class="nores" id="nores">' +
+      '<p>没找到这一味。</p>' +
+      '<p class="nr-hint">换个说法试试：' +
+        ['上火','胃寒','腹泻','补气','解腻'].map(function(w){
+          return '<button class="nr-w" data-w="' + w + '">' + w + '</button>';
+        }).join('<span>·</span>') + '</p>' +
+      '<button id="nores-clr">清空搜索</button>' +
+    '</div>';
+
+  box.querySelectorAll(".nr-w").forEach(function(b){
+    b.addEventListener("click", function(){
+      S.q = b.dataset.w; el("q").value = S.q; applyFilters();
+      if (S.view === "table") renderTable();
+    });
+  });
+  const nc = document.getElementById("nores-clr");
+  if (nc) nc.addEventListener("click", function(){
+    S.q = ""; el("q").value = ""; applyFilters();
+    if (S.view === "table") renderTable();
+  });
+
+  box.querySelectorAll(".f").forEach(function(btn){
+    btn.addEventListener("click", function(){ selectFood(+btn.dataset.i); });
+  });
+  applyFilters();
+}
+
+function renderScale(){
+  const box = el("scale");
+  const max = Math.max.apply(null, NAT.map(function(n){
+    return F.filter(function(f){ return f.s === n; }).length;
+  }));
+  box.innerHTML = NAT.map(function(n){
+    const c = F.filter(function(f){ return f.s === n; }).length;
+    return '<div class="srow' + (S.nat === n ? " on" : "") + '" data-nat="' + n + '" ' +
+      'style="--c:' + colorOf(n) + '">' +
+      '<span class="k">' + n + '</span>' +
+      '<span class="sbar"><i style="width:' + (c / max * 100).toFixed(1) + '%"></i></span>' +
+      '<span class="n">' + c + ' 种</span></div>';
+  }).join("");
+  box.querySelectorAll(".srow").forEach(function(r){
+    r.addEventListener("click", function(){
+      S.nat = (S.nat === r.dataset.nat) ? null : r.dataset.nat;
+      renderMatrix(); renderScale();
+    });
+  });
+}
+
+/* 用户说症状，数据里写的是功效 —— 中间这张表就是翻译官 */
+const SYN = {
+  "上火":["清热","解毒","降火","泻火","凉血","生津"],
+  "去火":["清热","解毒","降火","泻火","凉血"],
+  "降火":["清热","解毒","降火","泻火"],
+  "口疮":["清热","解毒","生津"],
+  "胃寒":["温中","散寒","暖胃","温胃","助阳"],
+  "怕冷":["温中","散寒","助阳","温阳"],
+  "手脚凉":["温中","散寒","助阳"],
+  "腹泻":["健脾","止泻","涩肠","燥湿","温中"],
+  "拉肚子":["健脾","止泻","涩肠","燥湿"],
+  "便秘":["润肠","通便","滑肠","生津"],
+  "咳嗽":["润肺","止咳","化痰","清肺"],
+  "痰":["化痰","理气","清肺"],
+  "失眠":["安神","养心","宁心"],
+  "补气":["补气","益气","健脾"],
+  "乏力":["补气","益气","健脾"],
+  "补血":["补血","养血","补虚"],
+  "贫血":["补血","养血"],
+  "水肿":["利水","消肿","渗湿"],
+  "湿气":["利湿","燥湿","渗湿","化湿"],
+  "祛湿":["利湿","燥湿","渗湿","化湿"],
+  "积食":["消食","化滞","健胃","理气"],
+  "解腻":["消食","化滞","理气"],
+  "高血压":["降压","平肝","潜阳"],
+  "血糖":["降糖"],
+  "口干":["生津","润燥"],
+  "眼干":["明目","养肝"],
+  "腰酸":["补肾","强腰","益精"],
+  "产后":["补血","益气","温中"]
+};
+
+/* 症状自带倾向：说要降火，就别把温热的推到眼前晃 */
+const SYN_LEAN = {
+  "上火":"cool","去火":"cool","降火":"cool","口疮":"cool","便秘":"cool","口干":"cool",
+  "胃寒":"warm","怕冷":"warm","手脚凉":"warm","腹泻":"warm","拉肚子":"warm","腰酸":"warm"
+};
+
+/* 一个输入框认三样东西：菜名、味、功效（含症状同义词） */
+function matchFood(f, q){
+  if (!q) return true;
+  if (f.n.indexOf(q) >= 0 || (f.w || "").indexOf(q) >= 0) return true;
+  const hay = (f.e || "") + " " + (f.g ? f.g.join("") : "");
+  const words = SYN[q] || [q];
+  for (let i = 0; i < words.length; i++){
+    if (hay.indexOf(words[i]) >= 0) return true;
+  }
+  return false;
+}
+
+function applyFilters(){
+  const q = S.q.trim();
+  const dim = BODIES[S.body].dim;
+  const pool = (S.sea && SEASON_POOL[S.sea]) ? SEASON_POOL[S.sea] : null;
+  let shown = 0, dimmed = 0;
+  const personOppo = [];
+  if (hasElder()) personOppo.push("寒");
+  document.querySelectorAll("#matrix .f").forEach(function(btn){
+    const f = F[+btn.dataset.i];
+    const hitQ = matchFood(f, q);
+    const hitN = !S.nat || f.s === S.nat;
+    const hitS = !pool || pool.indexOf(f.n) >= 0;
+    /* 选了体质就真的把「不宜」的收起来，别再灰着占位置让人自己挑 */
+    const hardDim = (S.body !== "平和") && dim.indexOf(f.s) >= 0;
+    /* 同桌有老人/孩子：谁不能吃的性味，直接收起来，不只是变淡 */
+    const hardPerson = personOppo.indexOf(f.s) >= 0;
+    const hide = !(hitQ && hitN && hitS) || hardDim || hardPerson;
+    btn.classList.toggle("hide", hide);
+    if (!hide){
+      shown++;
+      const lean = SYN_LEAN[q];
+      const oppo = lean === "cool" ? ["温","热"] : (lean === "warm" ? ["寒","凉"] : []);
+      btn.classList.toggle("offlean", oppo.indexOf(f.s) >= 0);
+    } else {
+      btn.classList.remove("offlean");
+    }
+    if (hardDim || hardPerson) dimmed++;
+  });
+  document.querySelectorAll("#matrix .mgroup").forEach(function(c){
+    const left = c.querySelectorAll(".f:not(.hide)").length;
+    c.classList.toggle("empty", left === 0);
+    const em = c.querySelector(".mgt em");
+    if (em) em.textContent = left;      // 数字必须跟着筛选走，不然 12 味只剩 4 味还写着 12
+  });
+  const nores = el("nores");
+  if (nores) nores.classList.toggle("on", shown === 0);
+}
+
+/* ---------- 选择 ---------- */
+function namesIn(str){
+  return String(str).split(/[\/、·]/).map(function(x){ return x.trim(); }).filter(Boolean);
+}
+
+function selectFood(i){
+  S.sel = i;
+  S.pick = null;
+  const f = F[i];
+  const recN = [];
+  pairsFor(f).forEach(function(p){ namesIn(p.who).forEach(function(n){ recN.push(n); }); });
+  const badN = [];
+  avoidsFor(f).forEach(function(p){ namesIn(p.who).forEach(function(n){ badN.push(n); }); });
+
+  document.querySelectorAll("#matrix .f").forEach(function(b){
+    const n = F[+b.dataset.i].n;
+    b.classList.toggle("on", +b.dataset.i === i);
+    b.classList.toggle("rec", n !== f.n && recN.indexOf(n) >= 0);
+    b.classList.toggle("bad", n !== f.n && badN.indexOf(n) >= 0);
+  });
+  applyFilters();
+  renderPick();
+  renderMine();
+  // 手机上「选中卡」在中栏顶部，点谱之后要能立刻看见
+  if (!BOOT && window.innerWidth <= 900){
+    setTimeout(function(){
+      const d = el("pickcard");
+      if (d && d.scrollIntoView) d.scrollIntoView({ behavior:"smooth", block:"start" });
+    }, 60);
+  }
+  if (!BOOT){
+    const on = document.querySelector("#matrix .f.on");
+    if (on && on.scrollIntoView) on.scrollIntoView({ block:"nearest", behavior:"smooth" });
+  }
+}
+
+/* ---------- 搭配逻辑 ---------- */
+const WARM_POOL = ["生姜","葱","大蒜","胡椒","花椒","桂皮","辣椒"];
+const COOL_POOL = ["白萝卜","冬瓜","黄瓜","芹菜","柚子","白菜","苦瓜"];
+const opp = { "寒":"温","凉":"温","平":null,"温":"凉","热":"凉" };
+
+function pairsFor(f){
+  const out = [];
+  (f.pair || []).forEach(function(p){
+    if (p[0] !== f.n) out.push({ who: p[0], why: p[1], mine: true });
+  });
+  const cold = (f.s === "寒" || f.s === "凉");
+  const pool = cold ? WARM_POOL : COOL_POOL;
+  pool.forEach(function(n){
+    if (out.length >= 4) return;
+    if (n === f.n) return;
+    if (out.some(function(o){ return o.who === n; })) return;
+    out.push({
+      who: n,
+      why: cold ? "温性调味中和寒凉、护脾胃，同锅同餐即可" : "凉性蔬菜平衡燥热、解油腻",
+      mine: false
+    });
+  });
+  if (!out.length){
+    out.push({ who:"大米 / 山药", why:"平性打底，配什么都不会跑偏", mine:false });
+  }
+  return out.slice(0, 4);
+}
+
+function avoidsFor(f){
+  const out = [];
+  (f.avoid || []).forEach(function(a){
+    if (a[0] !== f.n) out.push({ who: a[0], why: a[1], mine: true });
+  });
+  if (f.s === "寒" || f.s === "凉"){
+    if (!out.some(function(o){ return o.who.indexOf("西瓜") >= 0; }))
+      out.push({ who:"西瓜 / 螃蟹", why:"同属寒凉，同桌叠加最伤脾胃", mine:false });
+  } else if (f.s === "温" || f.s === "热"){
+    if (!out.some(function(o){ return o.who.indexOf("辣椒") >= 0; }))
+      out.push({ who:"辣椒 / 羊肉", why:"同属温热，叠加容易上火", mine:false });
+  }
+  return out.slice(0, 2);
+}
+
+function seasonLine(f){
+  if (f.s === "寒" || f.s === "凉") return "暑天当令，冬季与早晨少食";
+  if (f.s === "温" || f.s === "热") return "秋冬合宜，夏季与夜间少食";
+  return "四季皆宜，按体质加减";
+}
+
+function fitOf(f){
+  const cold = (f.s === "寒" || f.s === "凉");
+  const hot = (f.s === "温" || f.s === "热");
+  return {
+    ok: cold ? ["阴虚","湿热"] : hot ? ["阳虚","气虚"] : ["平和","阳虚","阴虚","湿热","气虚"],
+    no: cold ? ["阳虚","气虚"] : hot ? ["阴虚","湿热"] : []
+  };
+}
+
+/* ---------- 选中：图文卡 + 四格宜搭配 + 禁忌 ---------- */
+/* 系统 emoji 当图版：不下载、不联网、零体积。撞脸优先于留白 —— 小字号下认形就够 */
+const EMOJI = {
+  "大米":"🍚","小米":"🌾","糯米":"🍙","玉米":"🌽","小麦":"🌾","大麦":"🌾","荞麦":"🌾",
+  "燕麦":"🥣","薏米":"🌾","红豆":"🫘","绿豆":"🫘","黑豆":"🫘",
+  "苦瓜":"🥒","黄瓜":"🥒","冬瓜":"🥒","白萝卜":"🥕","胡萝卜":"🥕","白菜":"🥬","菠菜":"🥬",
+  "芹菜":"🌿","韭菜":"🌿","生姜":"🫚","大蒜":"🧄","葱":"🌱","洋葱":"🧅","辣椒":"🌶",
+  "南瓜":"🎃","山药":"🍠","土豆":"🥔","莲藕":"🪷","茄子":"🍆","番茄":"🍅","香菇":"🍄","木耳":"🍄",
+  "西瓜":"🍉","梨":"🍐","香蕉":"🍌","柿子":"🍅","苹果":"🍎","葡萄":"🍇","桃":"🍑",
+  "樱桃":"🍒","荔枝":"🍒","龙眼":"🥥","榴莲":"🍈","柚子":"🍊","山楂":"🍒","橙子":"🍊","山竹":"🍇",
+  "胡椒":"🧂","花椒":"🧂","桂皮":"🪵","八角":"⭐","蜂蜜":"🍯","红糖":"🍬","白糖":"🍬",
+  "绿茶":"🍵","红茶":"🫖","咖啡":"☕","豆浆":"🥛","牛奶":"🥛","醋":"🫙","黄酒":"🍶",
+  "豆豉":"🫘","紫苏":"🌿","陈皮":"🍊","红枣":"🌰",
+  "猪肉":"🥩","牛肉":"🥩","羊肉":"🍖","鸡肉":"🍗","鸭肉":"🍗","鹅肉":"🍗","兔肉":"🍖",
+  "鸡蛋":"🥚","鸭蛋":"🥚","鹌鹑蛋":"🥚","猪肝":"🍖","猪蹄":"🍖",
+  "螃蟹":"🦀","虾":"🦐","鲫鱼":"🐟","鲤鱼":"🐟","带鱼":"🐟","黄鳝":"🐟",
+  "田螺":"🐚","蛤蜊":"🐚","海带":"🌿","紫菜":"🌿","牡蛎":"🦪","鲈鱼":"🐟"
+};
+const CAT_EMOJI = {"谷物":"🌾","蔬菜":"🥬","水果":"🍎","肉禽蛋":"🍖","水产":"🐟","调味饮品":"🧂"};
+/* 图注只有 68px 宽，四字类别会顶到边框，统一收成两字 */
+const CAT_SHORT = {"谷物":"谷物","蔬菜":"蔬菜","水果":"水果","肉禽蛋":"肉禽","水产":"水产","调味饮品":"调味"};
+function emojiOf(f){
+  return EMOJI[f.n] || CAT_EMOJI[f.c] || "🍽";
+}
+function catOf(f){ return CAT_SHORT[f.c] || f.c || ""; }
+/* 搭配/禁忌里给的是「辣椒」「大米 / 山药」这种串，取第一个名字查图 */
+function emojiByName(s){
+  const first = String(s).split(/[\/、]/)[0].trim();
+  if (EMOJI[first]) return EMOJI[first];
+  const b = BY[first];
+  return b ? emojiOf(b) : "🍽";
+}
+
+/* 搜症状时，把功效里命中的词标出来 —— 让人知道"为什么它在结果里" */
+function hlEffect(txt, q){
+  if (!q || !txt) return txt;
+  const words = (SYN[q] || []).concat([q]).sort(function(a, b){ return b.length - a.length; });
+  let out = String(txt);
+  words.forEach(function(w){
+    if (!w || out.indexOf("<em") >= 0 && out.indexOf(w) < 0) return;
+    if (out.indexOf(w) >= 0){
+      out = out.split(w).join('\u0001' + w + '\u0002');
+    }
+  });
+  return out.split('\u0001').join('<em class="hl">').split('\u0002').join('</em>');
+}
+
+function renderPick(){
+  const card = el("pickcard"), box = el("pairs4"), tbox = el("taboo");
+  if (!card || !box || !tbox) return;
+  const f = F[S.sel];
+  if (!f){
+    card.style.removeProperty("--c");
+    card.innerHTML = '<div class="pc-body"><div class="pc-ef">点谱里任意一味</div></div>';
+    box.innerHTML = ""; tbox.innerHTML = "";
+    return;
+  }
+  const c = colorOf(f.s), fit = fitOf(f), body = BODIES[S.body];
+  const caut = body.dim.indexOf(f.s) >= 0;
+
+  card.style.setProperty("--c", c);
+  card.innerHTML =
+    '<div class="pc-fig" title="' + f.c + '"><span class="pc-emo">' + emojiOf(f) + '</span></div>' +
+    '<div class="pc-body">' +
+    '<div class="pc-top"><h2>' + f.n + '</h2>' +
+      '<span class="pc-tag" style="--c:' + c + '"><span class="dot"></span>' + f.s + '性</span>' +
+    '</div>' +
+    '<div class="pc-meta">味 ' + f.w + ' · 归 ' + f.g.join("、") + '经</div>' +
+    (f.e ? '<div class="pc-ef">' + hlEffect(f.e, S.q.trim()) + '</div>' : '') +
+    '<div class="pc-when"><i>时令</i>' + seasonLine(f) + '</div>' +
+    '<div class="pc-f"><i>宜于</i>' +
+      fit.ok.map(function(x){ return '<span>' + x + '</span>'; }).join("") +
+      fit.no.map(function(x){ return '<span class="no">' + x + '少食</span>'; }).join("") +
+    '</div>' +
+    '</div>';
+
+  /* 四格：不够 4 条就留空格，不硬凑 */
+  const pairs = pairsFor(f);
+  let h = "";
+  for (let k = 0; k < 4; k++){
+    const p = pairs[k];
+    if (!p){ h += '<div class="p4 empty">—</div>'; continue; }
+    const mate = BY[p.who.split(/[\/、]/)[0].trim()];
+    const on = S.pick === p.who;
+    h += '<button class="p4' + (on ? " on" : "") + '" data-who="' + p.who + '">' +
+      '<span class="p4n"><span class="p4e">' + emojiByName(p.who) + '</span><b>' + p.who + '</b></span>' +
+      (mate ? '<i class="p4s" style="--color:' + colorOf(mate.s) + '">' + mate.s + '</i>' : '') +
+      '<span class="p4w">' + p.why + '</span>' +
+      '<span class="p4a">' + (on ? "✓ 已入这一份" : (p.mine ? "＋ 经典搭配" : "＋ 常用搭配")) + '</span>' +
+    '</button>';
+  }
+  box.innerHTML = h;
+  box.querySelectorAll(".p4[data-who]").forEach(function(b){
+    b.addEventListener("click", function(){
+      S.pick = (S.pick === b.dataset.who) ? null : b.dataset.who;
+      renderPick();
+      renderMine();
+    });
+  });
+
+  /* 禁忌竖块 */
+  const avoids = avoidsFor(f);
+  tbox.innerHTML =
+    '<span class="tt-k">禁忌</span>' +
+    '<ul>' +
+      (avoids.length ? avoids.map(function(a){
+        return '<li><b><span class="te">' + emojiByName(a.who) + '</span>' + a.who + '</b>' + a.why + '</li>';
+      }).join("") : '<li>没有特别禁忌，按量吃</li>') +
+      (caut ? '<li><b>你是' + S.body + '</b>' + f.n + '偏' + f.s + '，别单吃，配' +
+        ((f.s === "寒" || f.s === "凉") ? "姜葱胡椒" : "萝卜冬瓜") + '同锅</li>' : '') +
+    '</ul>' +
+    '<span class="tt-f">量少则安 · 别空腹</span>';
+}
+
+/* ---------- 推荐食谱（按节气） ---------- */
+const RECIPES = {
+  "春": [["韭菜","鸡蛋","一辛一平，春韭炒蛋最应时"],
+         ["菠菜","猪肝","养血润燥，春日养肝"],
+         ["葱","豆腐","通阳散寒，小葱拌豆腐"]],
+  "夏": [["苦瓜","辣椒","以寒制热，苦瓜炒辣椒"],
+         ["绿豆","南瓜","温寒相配，解暑不伤脾"],
+         ["冬瓜","排骨","利水配平补，暑天清汤"]],
+  "秋": [["梨","川贝","润肺止咳，秋燥首选"],
+         ["山药","排骨","平补脾胃，不燥不腻"],
+         ["莲藕","大米","秋藕养胃，煮粥最稳"]],
+  "冬": [["羊肉","白萝卜","解腻下气，冬令标配"],
+         ["鸡肉","山药","平补不燥，汤清味正"],
+         ["糯米","红枣","温补气血，冬至一碗"]]
+};
+
+function renderReco(){
+  const box = el("reco");
+  if (!box) return;
+  const sea = seasonOf(termOf(new Date()));
+  const list = RECIPES[sea] || [];
+  box.innerHTML = list.map(function(r){
+    const ok = BY[r[0]] && BY[r[1]];
+    return '<button class="rc" data-a="' + r[0] + '" data-b="' + r[1] + '"' +
+      (ok ? '' : ' disabled') + '>' +
+      '<b>' + r[0] + ' + ' + r[1] + '</b>' +
+      '<i>' + (ok ? "用这份" : "谱里缺") + '</i></button>';
+  }).join("");
+  box.querySelectorAll(".rc").forEach(function(b){
+    b.addEventListener("click", function(){
+      const i = F.findIndex(function(f){ return f.n === b.dataset.a; });
+      if (i < 0) return;
+      selectFood(i);
+      S.pick = b.dataset.b;
+      renderPick(); renderMine();
+    });
+  });
+}
+
+/* ---------- 自建食谱（存本地） ---------- */
+let MENU = [];
+try { MENU = JSON.parse(localStorage.getItem("hrp_menu") || "[]") || []; } catch(e){ MENU = []; }
+
+function saveMenu(){
+  try { localStorage.setItem("hrp_menu", JSON.stringify(MENU)); } catch(e){}
+}
+
+function renderMine(){
+  const box = el("mine");
+  if (!box) return;
+  const f = F[S.sel];
+  let h = "";
+
+  if (f && S.pick){
+    h += '<button class="add" id="mineAdd">+ 存入「' + f.n + ' + ' + S.pick + '」</button>';
+  }
+
+  if (!MENU.length){
+    h += '<div class="none">还没存。挑一味主料、再点一格宜配，就能存下来。</div>';
+  } else {
+    h += MENU.map(function(m, k){
+      return '<div class="mn" data-k="' + k + '">' +
+        '<b>' + m.a + '</b><i>+</i><span>' + m.b + '</span>' +
+        '<button class="x" data-del="' + k + '">拿走</button></div>';
+    }).join("");
+  }
+  box.innerHTML = h;
+
+  const add = el("mineAdd");
+  if (add) add.addEventListener("click", function(){
+    MENU.push({ a: F[S.sel].n, b: S.pick });
+    saveMenu(); renderMine();
+  });
+  box.querySelectorAll("[data-del]").forEach(function(b){
+    b.addEventListener("click", function(){
+      MENU.splice(+b.dataset.del, 1);
+      saveMenu(); renderMine();
+    });
+  });
+  box.querySelectorAll(".mn").forEach(function(n){
+    n.addEventListener("click", function(e){
+      if (e.target.closest("[data-del]")) return;
+      const m = MENU[+n.dataset.k];
+      if (!m) return;
+      const i = F.findIndex(function(x){ return x.n === m.a; });
+      if (i < 0) return;
+      selectFood(i);
+      S.pick = m.b;
+      renderPick(); renderMine();
+    });
+  });
+}
+
+/* ---------- 寒热平衡 ---------- */
+function renderBalance(){
+  const box = el("balance");
+  if (!box) return;
+  const c = { cold:0, neu:0, warm:0 };
+  F.forEach(function(f){
+    if (f.s === "寒" || f.s === "凉") c.cold++;
+    else if (f.s === "平") c.neu++;
+    else c.warm++;
+  });
+  const t = F.length;
+  box.innerHTML =
+    '<h3>寒热平衡</h3>' +
+    '<div class="bbar">' +
+      '<i style="width:' + (c.cold / t * 100).toFixed(1) + '%;background:linear-gradient(90deg,var(--cold),var(--cool))"></i>' +
+      '<i style="width:' + (c.neu / t * 100).toFixed(1) + '%;background:var(--neu);opacity:.75"></i>' +
+      '<i style="width:' + (c.warm / t * 100).toFixed(1) + '%;background:linear-gradient(90deg,var(--warm),var(--hot))"></i>' +
+    '</div>' +
+    '<div class="bleg">' +
+      '<span style="--c:var(--cool)">寒凉<b>' + c.cold + '</b></span>' +
+      '<span style="--c:var(--neu)">平<b>' + c.neu + '</b></span>' +
+      '<span style="--c:var(--warm)">温热<b>' + c.warm + '</b></span>' +
+    '</div>' +
+    '<p class="bnote">寒凉 ' + c.cold + ' 比温热 ' + c.warm + '，几乎对半。<br>' +
+      '一顿<em>各取一样</em>最稳，不用背。</p>';
+}
+
+/* ---------- 季节筛选 ---------- */
+const SEASON_POOL = {
+  "春": ["韭菜","菠菜","葱","芹菜","山药"],
+  "夏": ["苦瓜","黄瓜","冬瓜","绿豆","西瓜","番茄"],
+  "秋": ["梨","莲藕","山药","南瓜","蜂蜜","糯米"],
+  "冬": ["羊肉","白萝卜","红枣","糯米","桂皮","鸡肉"]
+};
+
+function renderSeasonFilter(){
+  const box = el("sflt");
+  if (!box) return;
+  const sea = seasonOf(termOf(new Date()));
+  box.innerHTML = ["春","夏","秋","冬"].map(function(k){
+    return '<button data-s="' + k + '"' +
+      (S.sea === k ? ' class="on"' : '') +
+      (k === sea ? ' title="当季"' : '') + '>' + k + '</button>';
+  }).join("");
+  box.querySelectorAll("button").forEach(function(b){
+    b.addEventListener("click", function(){
+      S.sea = (S.sea === b.dataset.s) ? null : b.dataset.s;   // 再点一次＝不限季节
+      renderSeasonFilter();
+      applyFilters();
+      if (S.view === "table") renderTable();
+    });
+  });
+}
+
+/* ---------- 新加食物：填一条，进谱，存本地 ---------- */
+let ADDED = [];
+try { ADDED = JSON.parse(localStorage.getItem("hrp_food") || "[]") || []; } catch(e){ ADDED = []; }
+let ANAT = "平";
+
+function pushAdded(){
+  ADDED.forEach(function(a){
+    if (BY[a.n]) return;
+    F.push(a);
+    BY[a.n] = a;
+  });
+}
+
+function saveAdded(){
+  try { localStorage.setItem("hrp_food", JSON.stringify(ADDED)); } catch(e){}
+}
+
+function renderAddList(){
+  const box = el("addlist");
+  if (!box) return;
+  box.innerHTML = ADDED.length
+    ? ADDED.map(function(a, k){
+        return '<div class="mi"><b>' + a.n + '</b><i>' + a.s + ' · ' + a.c + '</i>' +
+          '<button class="x" data-x="' + k + '">撤</button></div>';
+      }).join("")
+    : '<div class="none">自己填的会进谱，存在这台电脑上。</div>';
+
+  box.querySelectorAll("[data-x]").forEach(function(b){
+    b.addEventListener("click", function(){
+      const a = ADDED.splice(+b.dataset.x, 1)[0];
+      const i = F.indexOf(BY[a.n]);
+      if (i >= 0) F.splice(i, 1);
+      delete BY[a.n];
+      saveAdded();
+      if (S.sel >= F.length) S.sel = 0;
+      renderAddList(); renderMatrix(); renderScale(); renderBalance(); renderPick();
+    });
+  });
+}
+
+function bindAddForm(){
+  const natBox = el("anat");
+  natBox.querySelectorAll("button").forEach(function(b){
+    b.addEventListener("click", function(){
+      ANAT = b.dataset.n;
+      natBox.querySelectorAll("button").forEach(function(x){
+        x.classList.toggle("on", x === b);
+      });
+    });
+  });
+
+  el("addok").addEventListener("click", function(){
+    const n = el("an").value.trim();
+    if (!n) { el("an").focus(); return; }
+    if (BY[n]) { el("an").value = ""; el("an").placeholder = "这味已经有了"; return; }
+    const item = {
+      n: n, s: ANAT,
+      w: el("aw").value.trim() || "甘",
+      g: (el("ag").value.trim() || "脾").split(/[、,\s]+/).filter(Boolean),
+      e: el("ae").value.trim() || "按性味参考",
+      c: el("ac").value,
+      added: true
+    };
+    ADDED.push(item);
+    F.push(item);
+    BY[n] = item;
+    saveAdded();
+    renderAddList(); renderMatrix(); renderScale(); renderBalance();
+    el("total") && (el("total").textContent = F.length);
+    const i = F.length - 1;
+    selectFood(i);
+    ["an","aw","ag","ae"].forEach(function(id){ el(id).value = ""; });
+    el("an").placeholder = "已加入「" + n + "」";
+    if (S.view === "table") renderTable();
+  });
+
+  el("addclr").addEventListener("click", function(){
+    ["an","aw","ag","ae"].forEach(function(id){ el(id).value = ""; });
+    el("an").placeholder = "食物名，如 荠菜";
+  });
+}
+
+/* ---------- 时令 ---------- */
+const TERMS = [
+  ["小寒",1,5],["大寒",1,20],["立春",2,4],["雨水",2,19],["惊蛰",3,5],["春分",3,20],
+  ["清明",4,4],["谷雨",4,20],["立夏",5,5],["小满",5,21],["芒种",6,5],["夏至",6,21],
+  ["小暑",7,7],["大暑",7,22],["立秋",8,7],["处暑",8,23],["白露",9,7],["秋分",9,23],
+  ["寒露",10,8],["霜降",10,23],["立冬",11,7],["小雪",11,22],["大雪",12,7],["冬至",12,21]
+];
+const SHICHEN = [
+  ["子","23–1"],["丑","1–3"],["寅","3–5"],["卯","5–7"],["辰","7–9"],["巳","9–11"],
+  ["午","11–13"],["未","13–15"],["申","15–17"],["酉","17–19"],["戌","19–21"],["亥","21–23"]
+];
+const SEASON_TIP = {
+  "春": { k:"春 · 升发", ok:"葱姜韭、豆芽、春笋、山药", no:"过食酸、油腻" },
+  "夏": { k:"夏 · 清补", ok:"冬瓜、绿豆、苦瓜、番茄", no:"冰饮、贪凉、隔夜菜" },
+  "秋": { k:"秋 · 润燥", ok:"梨、银耳、蜂蜜、山药", no:"辛辣、燥热、烧烤" },
+  "冬": { k:"冬 · 温补", ok:"羊肉、萝卜、姜枣、黑豆", no:"生冷、冰饮、夜食过饱" }
+};
+const QUOTES = [
+  ["五谷为养，五果为助，五畜为益，五菜为充，气味合而服之，以补精益气。", "素问 · 脏气法时论"],
+  ["食饮有节，起居有常，不妄作劳，故能形与神俱。", "素问 · 上古天真论"],
+  ["食饮者，热无灼灼，寒无沧沧。寒温中适，故气将持，乃不致邪僻也。", "灵枢 · 师传"],
+  ["食其时，百骸理；动其机，万化安。", "黄帝阴符经"],
+  ["春夏养阳，秋冬养阴。", "素问 · 四气调神大论"],
+  ["脾者，仓廪之官，五味出焉。", "素问 · 灵兰秘典论"]
+];
+
+function termOf(d){
+  const m = d.getMonth() + 1, day = d.getDate();
+  let idx = 23;
+  for (let i = 0; i < TERMS.length; i++){
+    if (TERMS[i][1] < m || (TERMS[i][1] === m && TERMS[i][2] <= day)) idx = i;
+  }
+  if (m === 1 && day < 5) idx = 23;       // 元旦到小寒前，仍属上一年冬至
+  return idx;
+}
+function seasonOf(idx){
+  if (idx >= 2 && idx <= 7) return "春";
+  if (idx >= 8 && idx <= 13) return "夏";
+  if (idx >= 14 && idx <= 19) return "秋";
+  return "冬";
+}
+function renderSeason(){
+  const box = el("season");
+  if (!box) return;
+  const d = new Date();
+  const ti = termOf(d), term = TERMS[ti][0], sea = seasonOf(ti);
+  const sh = SHICHEN[Math.floor(((d.getHours() + 1) % 24) / 2)];
+  const tip = SEASON_TIP[sea];
+  const day = Math.floor((d - new Date(d.getFullYear(), 0, 0)) / 86400000);
+  const q = QUOTES[day % QUOTES.length];
+  const wk = "日一二三四五六"[d.getDay()];
+
+  box.innerHTML =
+    '<div class="sl"><b>' + term + '</b></div>' +
+    '<div class="sd">' + (d.getMonth() + 1) + '月' + d.getDate() + '日 周' + wk +
+      '<span>' + sh[0] + '时 ' + sh[1] + '</span></div>' +
+    '<div class="row"><i>宜</i><b>' + tip.k + '</b>　' + tip.ok + '</div>' +
+    '<div class="row"><i>忌</i>' + tip.no + '</div>' +
+    '<div class="q">「' + q[0] + '」<em>——' + q[1] + '</em></div>';
+}
+
+/* ---------- 明细表 ---------- */
+/* 手机上这张表只留六列：三列长文本在 390px 里连表头都写不下 */
+const COLS_SKIP_ON_PHONE = ["g", "p", "a"];
+function activeCols(){
+  if (window.innerWidth > 900) return COLS;
+  return COLS.filter(function(c){ return COLS_SKIP_ON_PHONE.indexOf(c.k) < 0; });
+}
+
+const COLS = [
+  { k:"no", t:"#",    w:"4%",  sort:false },
+  { k:"n",  t:"食材", w:"11%", sort:true  },
+  { k:"s",  t:"性",   w:"6%",  sort:true  },
+  { k:"w",  t:"味",   w:"7%",  sort:true  },
+  { k:"c",  t:"类别", w:"8%",  sort:true  },
+  { k:"g",  t:"归经", w:"9%",  sort:false },
+  { k:"e",  t:"功效", w:"26%", sort:false },
+  { k:"p",  t:"宜配", w:"16%", sort:false },
+  { k:"a",  t:"少配", w:"13%", sort:false }
+];
+const SORTN = {
+  n: function(f){ return f.n; },
+  s: function(f){ return natIdx(f.s); },
+  w: function(f){ return f.w; },
+  c: function(f){ return CATS.indexOf(f.c); }
+};
+
+function pairNames(f){
+  const out = [];
+  pairsFor(f).forEach(function(p){
+    namesIn(p.who).forEach(function(n){
+      if (n !== f.n && BY[n] && out.indexOf(n) < 0) out.push(n);
+    });
+  });
+  return out.slice(0, 3);
+}
+
+function tableRows(){
+  const q = S.q.trim();
+  let rows = F.map(function(f, i){ return { f:f, i:i }; });
+  if (S.nat) rows = rows.filter(function(r){ return r.f.s === S.nat; });
+  if (S.cat) rows = rows.filter(function(r){ return r.f.c === S.cat; });
+  if (S.sea && SEASON_POOL[S.sea]) rows = rows.filter(function(r){
+    return SEASON_POOL[S.sea].indexOf(r.f.n) >= 0;
+  });
+  if (S.body !== "平和"){
+    const dim = BODIES[S.body].dim;
+    rows = rows.filter(function(r){ return dim.indexOf(r.f.s) < 0; });
+  }
+  if (hasElder()) rows = rows.filter(function(r){ return r.f.s !== "寒"; });
+  if (q) rows = rows.filter(function(r){
+    return r.f.n.indexOf(q) >= 0 || r.f.e.indexOf(q) >= 0 || r.f.w.indexOf(q) >= 0;
+  });
+  const get = SORTN[S.sortKey], dir = S.sortAsc ? 1 : -1;
+  rows.sort(function(a, b){
+    if (get){
+      const x = get(a.f), y = get(b.f);
+      if (x !== y){
+        if (typeof x === "string") return x.localeCompare(y, "zh") * dir;
+        return (x - y) * dir;
+      }
+    }
+    return natIdx(a.f.s) - natIdx(b.f.s) ||
+           CATS.indexOf(a.f.c) - CATS.indexOf(b.f.c) ||
+           a.f.n.localeCompare(b.f.n, "zh");
+  });
+  return rows;
+}
+
+function avoidText(f){
+  const food = [], habit = [];
+  avoidsFor(f).forEach(function(p){
+    namesIn(p.who).forEach(function(n){
+      if (food.indexOf(n) >= 0 || habit.indexOf(n) >= 0) return;
+      (BY[n] ? food : habit).push(n);
+    });
+  });
+  const all = food.slice(0, 2).concat(habit.slice(0, 2));
+  return all.length ? all.join(" / ") : "—";
+}
+
+function avoidCell(f){
+  const food = [], habit = [];
+  avoidsFor(f).forEach(function(p){
+    namesIn(p.who).forEach(function(n){
+      if (food.indexOf(n) >= 0 || habit.indexOf(n) >= 0) return;
+      if (BY[n]) food.push(n); else habit.push(n);
+    });
+  });
+  let h = food.slice(0, 2).map(function(n){
+    return '<span><b>' + n + '</b></span>';
+  }).join("");
+  h += habit.slice(0, 2).map(function(n){
+    return '<span class="habit"><b>' + n + '</b></span>';
+  }).join("");
+  return h || '<span class="none">—</span>';
+}
+
+function renderTableFilters(){
+  el("tbnat").innerHTML = NAT.map(function(n){
+    return '<button data-nat="' + n + '" style="--c:' + colorOf(n) + '"' +
+      (S.nat === n ? ' class="on"' : "") + '>' + n + '</button>';
+  }).join("");
+  const sel = el("tbcat");
+  sel.innerHTML = '<option value="">类：全部</option>' + CATS.map(function(c){
+    return '<option value="' + c + '"' + (S.cat === c ? ' selected' : '') + '>' + c + '</option>';
+  }).join("");
+  el("tbnat").querySelectorAll("button").forEach(function(b){
+    b.addEventListener("click", function(){
+      S.nat = (S.nat === b.dataset.nat) ? null : b.dataset.nat;
+      renderScale(); renderMatrix(); renderTable();
+    });
+  });
+  sel.addEventListener("change", function(){
+    S.cat = sel.value || null;
+    renderTable(); applyFilters();
+  });
+}
+
+function renderTable(){
+  const head = el("tbhead"), body = el("tbody"), col = el("tbcol");
+  if (!head || !body) return;
+
+  const cols = activeCols();
+  if (col) col.innerHTML = cols.map(function(c){
+    return '<col data-k="' + c.k + '">';
+  }).join("");
+
+  head.innerHTML = '<tr>' + cols.map(function(c){
+    const act = c.sort && S.sortKey === c.k;
+    return '<th class="' + (c.sort ? "" : "nosort") + (act ? " act" : "") +
+      '" data-k="' + c.k + '">' + c.t +
+      (c.sort ? '<span class="ar">' + (S.sortAsc ? "▲" : "▼") + '</span>' : "") +
+      '</th>';
+  }).join("") + '</tr>';
+
+  const rows = tableRows();
+  const dim = BODIES[S.body].dim;
+
+  if (!rows.length){
+    body.innerHTML = '<tr><td class="tb-empty" colspan="' + cols.length + '">' +
+      '这几项筛选叠起来没有交集。放宽一个条件，或点右上角「重置」。' + '</td></tr>';
+    renderTableFilters();
+    return;
+  }
+
+  body.innerHTML = rows.map(function(r, k){
+    const f = r.f;
+    const cls = (r.i === S.sel) ? "on" : (dim.indexOf(f.s) >= 0 ? "clash" : "");
+    const pl = pairNames(f), at = avoidText(f);
+    return '<tr' + (cls ? ' class="' + cls + '"' : "") + ' data-i="' + r.i + '">' +
+      cols.map(function(c){
+        if (c.k === "no") return '<td class="c-no">' + (k + 1) + '</td>';
+        if (c.k === "n")  return '<td class="c-nm"><b>' + f.n + '</b></td>';
+        if (c.k === "s")  return '<td><span class="nt" style="--c:' + colorOf(f.s) + '">' + f.s + '</span></td>';
+        if (c.k === "w")  return '<td class="c-dim">' + f.w + '</td>';
+        if (c.k === "c")  return '<td class="c-dim c-cat">' + f.c + '</td>';
+        if (c.k === "g")  return '<td class="c-dim c-g">' + f.g.join("·") + '</td>';
+        if (c.k === "e")  return '<td class="c-ef" title="' + f.e + '">' + f.e + '</td>';
+        if (c.k === "p")  return '<td class="c-p" title="' + (pl.join("、") || "—") + '">' +
+                                  (pl.length ? pl.join("、") : "—") + '</td>';
+        if (c.k === "a")  return '<td class="c-a" title="' + at + '">' + at + '</td>';
+        return "";
+      }).join("") +
+      '</tr>';
+  }).join("");
+
+  /* 味数不在工具带里显示（用户明确要求筛选区不做统计） */
+
+  body.querySelectorAll("tr").forEach(function(tr){
+    tr.addEventListener("click", function(){
+      selectFood(+tr.dataset.i);
+      setView("board");
+    });
+  });
+
+  head.querySelectorAll("th[data-k]").forEach(function(th){
+    if (th.classList.contains("nosort")) return;
+    th.addEventListener("click", function(){
+      const k = th.dataset.k;
+      if (S.sortKey === k) S.sortAsc = !S.sortAsc;
+      else { S.sortKey = k; S.sortAsc = true; }
+      renderTable();
+    });
+  });
+
+  renderTableFilters();
+}
+
+function setView(v){
+  if (S.view === v) return;
+  S.view = v;
+  el("app").setAttribute("data-view", v);
+  el("seg").querySelectorAll("button").forEach(function(b){
+    b.classList.toggle("on", b.dataset.v === v);
+  });
+  if (v === "table"){
+    renderTable();
+    const sc = document.querySelector(".tb-scroll");
+    if (sc) sc.scrollTop = 0;
+  } else {
+    const on = document.querySelector("#matrix .f.on");
+    if (on && on.scrollIntoView) on.scrollIntoView({ block:"nearest" });
+  }
+}
+
+
+/* ---------- 这一桌：默认一个人；年龄 + 体质，点「＋」再加一位 ---------- */
+const AGES = ["青年", "中年", "老年"];
+const AGE_TIP = {
+  "青年": "气血足，凉的可吃别空腹",
+  "中年": "脾胃转弱，温软为主",
+  "老年": "脾胃虚，一律熟软温热"
+};
+/* 年龄直接决定忌口：老年对生冷最敏感，寒性一律让开 */
+const AGE_AVOID = { "青年": "", "中年": "", "老年": "寒" };
+
+function newMember(){ return { age: "青年", body: "平和" }; }
+function hasElder(){
+  return (S.person.members || []).some(function(m){ return m.age === "老年"; });
+}
+function curIdx(){
+  const n = S.person.members.length;
+  if (!n) return 0;
+  return Math.max(0, Math.min(S.person.cur || 0, n - 1));
+}
+function curMember(){ return S.person.members[curIdx()]; }
+
+function savePerson(){
+  try{ localStorage.setItem("hrp_person", JSON.stringify(S.person)); }catch(e){}
+}
+function loadPerson(){
+  try{
+    const v = JSON.parse(localStorage.getItem("hrp_person") || "null");
+    if (!v) return;
+    if (Array.isArray(v.members) && v.members.length){
+      S.person.members = v.members.filter(function(m){ return m && AGES.indexOf(m.age) >= 0; })
+        .map(function(m){ return { age: m.age, body: BODIES[m.body] ? m.body : "平和" }; });
+    } else if (v.age || v.ages){
+      // 旧存档（含只有 tag/house 的版本）：能读年龄就读，读不到就给一位青年
+      const a = v.age || (v.ages && v.ages[0]) || "青年";
+      S.person.members = [{ age: AGES.indexOf(a) >= 0 ? a : "青年",
+                            body: BODIES[v.body] ? v.body : "平和" }];
+    }
+    if (!S.person.members.length) S.person.members = [newMember()];
+    S.person.cur = 0;
+  }catch(e){}
+}
+
+function memberLabel(m){ return m.age + " · " + m.body; }
+function personTip(){
+  const n = S.person.members.length;
+  const out = [n + " 人份"];
+  if (hasElder()) out.push("老人避寒");
+  if (n === 1) out.push(AGE_TIP[curMember().age] || "");
+  return out.filter(Boolean).join("；");
+}
+
+function renderPerson(){
+  const memBox = el("ppmembers"), ageBox = el("ppage"), bodyBox = el("ppbody");
+  const cnt = el("ppcount"), tp = el("pptip");
+  if (!memBox || !ageBox || !bodyBox) return;
+
+  const ci = curIdx(), m = S.person.members[ci];
+
+  memBox.innerHTML = S.person.members.map(function(x, i){
+    return '<span class="pp-mem' + (i === ci ? ' on' : '') + '" data-cur="' + i + '">' +
+      '<b>' + memberLabel(x) + '</b>' +
+      '<button class="x" data-del="' + i + '" title="去掉这位">×</button></span>';
+  }).join("");
+
+  ageBox.innerHTML = AGES.map(function(a){
+    return '<button data-age="' + a + '"' + (m.age === a ? ' class="on"' : '') + '>' + a + '</button>';
+  }).join("");
+  bodyBox.innerHTML = Object.keys(BODIES).map(function(k){
+    return '<button data-pbody="' + k + '"' + (m.body === k ? ' class="on"' : '') + '>' + k + '</button>';
+  }).join("");
+
+  cnt.textContent = S.person.members.length + " 人";
+  tp.textContent = personTip();
+
+  memBox.querySelectorAll(".pp-mem").forEach(function(chip){
+    chip.addEventListener("click", function(e){
+      if (e.target.classList.contains("x")) return;
+      S.person.cur = Number(chip.dataset.cur); savePerson(); renderPerson();
+    });
+  });
+  memBox.querySelectorAll(".x").forEach(function(b){
+    b.addEventListener("click", function(e){
+      e.stopPropagation();
+      S.person.members.splice(Number(b.dataset.del), 1);
+      if (!S.person.members.length) S.person.members = [newMember()];
+      S.person.cur = Math.min(S.person.cur, S.person.members.length - 1);
+      savePerson(); renderPerson(); applyFilters();
+      if (S.view === "table") renderTable();
+    });
+  });
+  ageBox.querySelectorAll("button").forEach(function(b){
+    b.addEventListener("click", function(){
+      m.age = b.dataset.age; savePerson(); renderPerson(); applyFilters();
+      if (S.view === "table") renderTable();
+    });
+  });
+  bodyBox.querySelectorAll("button").forEach(function(b){
+    b.addEventListener("click", function(){ m.body = b.dataset.pbody; savePerson(); renderPerson(); });
+  });
+  const add = el("ppadd");
+  if (add) add.onclick = function(){
+    // 新的一位先复制当前这条，接着只改不一样的地方
+    const base = curMember();
+    S.person.members.push({ age: base.age, body: base.body });
+    S.person.cur = S.person.members.length - 1;
+    savePerson(); renderPerson(); applyFilters();
+    if (S.view === "table") renderTable();
+  };
+}
+
+/* ---------- 体质筛选（工具带） ---------- */
+function renderBodies(){
+  const box = el("bodies");
+  if (!box) return;
+  box.innerHTML = Object.keys(BODIES).map(function(k){
+    return '<button data-b="' + k + '" class="' + (S.body === k ? "on" : "") + '">' + k + '</button>';
+  }).join("");
+  box.querySelectorAll("button").forEach(function(b){
+    b.addEventListener("click", function(){
+      S.body = b.dataset.b;
+      renderBodies(); renderPerson(); applyFilters(); renderPick();
+      if (S.view === "table") renderTable();
+    });
+  });
+}
+
+el("q").addEventListener("input", function(e){
+  S.q = e.target.value;
+  applyFilters();
+  if (S.view === "table") renderTable();
+});
+el("reset").addEventListener("click", function(){
+  S.nat = null; S.cat = null; S.q = ""; S.body = "平和"; S.sea = null; el("q").value = "";
+  renderMatrix(); renderScale(); renderBodies(); renderPerson(); renderSeasonFilter();
+  renderPick(); renderReco();
+  if (S.view === "table") renderTable();
+});
+
+/* ---------- 启动 ---------- */
+pushAdded();
+if (el("total")) el("total").textContent = F.length;
+loadPerson();
+renderBodies();
+renderPerson();
+renderScale();
+renderBalance();
+renderSeason();
+setInterval(renderSeason, 60000);
+renderSeasonFilter();
+renderReco();
+renderMine();
+renderAddList();
+bindAddForm();
+renderMatrix();
+selectFood(F.findIndex(function(f){ return f.n === "苦瓜"; }));
+BOOT = false;
+
+el("seg").querySelectorAll("button").forEach(function(b){
+  b.addEventListener("click", function(){ setView(b.dataset.v); });
+});
+// 宽度跨过 900 时列数会变，重算一次
+let rzT = null;
+window.addEventListener("resize", function(){
+  clearTimeout(rzT);
+  rzT = setTimeout(function(){ if (S.view === "table") renderTable(); }, 180);
+});
+renderTable();
+</script>
+</body>
+</html>

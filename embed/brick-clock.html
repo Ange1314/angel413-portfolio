@@ -1,0 +1,3358 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>天时 · BrickClock</title>
+<!-- 网页图标：表盘（深色圆底 + 白色指针），内联成 data URI —— 单文件零外部依赖，挪到哪都不丢图标 -->
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1024 1024'%3E%3Cpath d='M512 512m-450.56 0a450.56 450.56 0 1 0 901.12 0 450.56 450.56 0 1 0-901.12 0Z' fill='%23131415'/%3E%3Cpath d='M491.52 317.44a30.72 30.72 0 0 1 30.57664 27.77088L522.24 348.16v174.08H757.76a30.72 30.72 0 0 1 30.57664 27.77088L788.48 552.96a30.72 30.72 0 0 1-27.77088 30.57664L757.76 583.68H491.52a30.72 30.72 0 0 1-30.57664-27.77088L460.8 552.96V348.16a30.72 30.72 0 0 1 30.72-30.72z' fill='%23FFFFFF'/%3E%3C/svg%3E">
+<style>
+  :root{
+    --bg:#eef0f5; --panel:rgba(255,255,255,.55); --panel-brd:rgba(255,255,255,.75);
+    --text:#1b1b1f; --text-dim:#5b5b66; --accent:#0071ff; --shadow:0 8px 30px rgba(16,24,40,.14);
+    --tb-h:26px;                 /* 顶栏控件**统一高度**（复位 / 暂停 / 顺 / 字段 / 视图 / 主题 一律用它）
+                                    2026-09-14：整排等比缩小 1/5（×0.8 取整）：32 → 26 */
+  }
+  html.dark{
+    --bg:#07080c; --panel:rgba(30,32,40,.55); --panel-brd:rgba(255,255,255,.14);
+    --text:#f2f3f7; --text-dim:#a0a3ad; --accent:#4da3ff; --shadow:0 8px 30px rgba(0,0,0,.5);
+  }
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;overflow:hidden;background:var(--bg)}
+  body{
+    font:13px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    color:var(--text);touch-action:manipulation;user-select:none;
+    transition:background .4s ease;
+  }
+  #wall{display:block;position:fixed;inset:0;cursor:pointer;touch-action:none}
+
+  /* ── 顶部设置栏（右对齐）── */
+  #topbar{
+    position:fixed;top:calc(10px + env(safe-area-inset-top));right:10px;z-index:20;
+    display:flex;gap:6px;align-items:center;
+  }
+  /* 左上角「复位」：把表盘（圆心位置 / 各环厚度 / 外缘那一圈 / 整体缩放）一次性恢复默认。
+     ⚠ 顶栏所有控件（复位 / 暂停 / 顺 / 字段 / 视图 / 主题）共用同一套外观：
+        高度 = var(--tb-h)，配色以**复位为准**（玻璃底 --panel + 次级文字 --text-dim + hairline 亮边）。 */
+  #btnReset{
+    position:fixed;top:calc(10px + env(safe-area-inset-top));left:10px;z-index:20;
+    height:var(--tb-h);padding:0 14px;border-radius:12px;font-size:12px;font-family:inherit;cursor:pointer;
+    color:var(--text-dim);background:var(--panel);border:1px solid var(--panel-brd);
+    backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%);
+    box-shadow:var(--shadow);transition:color .2s,background .2s;
+  }
+  #btnReset:hover{color:var(--text)}
+  #btnReset:active{transform:translateY(1px)}
+  /* 暂停按钮（决策 11：固化常驻，点击它暂停/继续；全屏点击已取消） */
+  #pause{
+    width:var(--tb-h);height:var(--tb-h);flex:0 0 auto;display:flex;align-items:center;justify-content:center;
+    border-radius:50%;font-size:13px;line-height:1;cursor:pointer;
+    background:var(--panel);border:1px solid var(--panel-brd);backdrop-filter:blur(20px) saturate(180%);
+    -webkit-backdrop-filter:blur(20px) saturate(180%);box-shadow:var(--shadow);
+    color:var(--text-dim);transition:color .2s,background .2s,border-color .2s;
+  }
+  #pause:hover{color:var(--text)}
+  #pause.on{color:#fff;background:var(--accent);border-color:transparent}
+  .tb-wrap{position:relative}
+  .tb-btn{
+    height:var(--tb-h);padding:0 14px;border-radius:12px;font-size:12px;font-family:inherit;cursor:pointer;
+    color:var(--text-dim);background:var(--panel);border:1px solid var(--panel-brd);
+    backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%);
+    box-shadow:var(--shadow);transition:color .2s,background .2s;
+  }
+  .tb-btn:hover{color:var(--text)}
+  .tb-btn.on{color:#fff;background:var(--accent);border-color:transparent}
+  .tb-pop{
+    position:absolute;top:30px;right:0;width:216px;padding:10px;border-radius:14px;
+    background:var(--panel);border:1px solid var(--panel-brd);
+    backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);
+    box-shadow:var(--shadow);display:none;
+  }
+  .tb-pop.on{display:block}
+  #popFields{width:246px}          /* 公历 7 个单位横排，需要更宽 */
+  /* 字段：公历 / 农历 两个子分组，单位横排、下方对应选框（借鉴主题的亮暗排布） */
+  .fld-grp{margin-bottom:12px}
+  .fld-grp:last-child{margin-bottom:2px}
+  .fld-title{
+    font-size:11px;color:var(--text-dim);margin-bottom:6px;padding:2px 6px;border-radius:7px;
+    background:rgba(127,127,127,.12);display:inline-block;
+  }
+  /* 7 列网格：公历与农历共用同一套列，同等级单位上下对齐成列 */
+  .fld-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+  .fld-cell{
+    flex:1;display:flex;flex-direction:column;align-items:center;gap:5px;
+    padding:4px 0 5px;border-radius:8px;cursor:pointer;transition:background .15s;
+  }
+  .fld-cell:hover{background:rgba(127,127,127,.12)}
+  .fld-cell span{font-size:11px;color:var(--text-dim);line-height:1}
+  .fld-cell.on span{color:var(--text)}
+  /* 自定义字段：标题行 = 标题 + 右侧「＋」新增入口 */
+  .fld-hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+  .fld-add{
+    width:20px;height:20px;padding:0;border-radius:50%;
+    border:1.5px solid rgba(127,127,127,.6);background:transparent;color:var(--text-dim);
+    font-size:13px;line-height:1;display:flex;align-items:center;justify-content:center;
+    cursor:pointer;transition:border-color .15s,color .15s;
+  }
+  .fld-add:hover{border-color:var(--accent);color:var(--accent)}
+  .fld-add:disabled{opacity:.3;cursor:default}
+  /* 自定义环区（2026-09-23）：**只删掉「对齐到所绑定单位那一列」这一条规则** ——
+     不再借用上面那套 7 列网格（它靠 grid-column 锁列），改为各自成格、**左右依次排布**、
+     一行放不下就换行。标签**仍然竖排**（用户明确保留，与格子宽窄无关）。
+     列宽取 34px ⟹ 一行约 6 个，密度与上方单位格接近。 */
+  .fld-grid.flow{grid-template-columns:repeat(auto-fill,minmax(34px,1fr))}
+  .fld-grid.flow .fld-cell span{writing-mode:vertical-rl;text-orientation:upright;letter-spacing:1px}
+  /* 绑定后：**绑定字段 ↔ 自定义字段** 两列一一对齐的填充表（不是逗号输入框） */
+  .cf-map{margin-top:2px}
+  .cf-map-hd,.cf-pair{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:center}
+  .cf-map-hd{font-size:10px;color:var(--text-dim);margin-bottom:4px}
+  .cf-map-hd span:first-child{text-align:right}
+  .cf-pair{margin-bottom:3px}
+  .cf-src{
+    font-size:11px;color:var(--text-dim);text-align:right;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .cf-pair input{
+    font-size:11px;padding:2px 6px;border-radius:6px;font-family:inherit;
+    border:1px solid rgba(127,127,127,.35);background:transparent;color:var(--text);
+  }
+  .cf-rows{max-height:264px;overflow-y:auto;padding-right:2px}
+  /* 长列表（日 = 28~31 行）的细滚动条，不占宽度 */
+  .cf-rows::-webkit-scrollbar,.cf-cells::-webkit-scrollbar{width:6px}
+  .cf-rows::-webkit-scrollbar-thumb,.cf-cells::-webkit-scrollbar-thumb{
+    background:rgba(127,127,127,.3);border-radius:3px;
+  }
+  .cf-rows::-webkit-scrollbar-track,.cf-cells::-webkit-scrollbar-track{background:transparent}
+  /* 「自定义周期」的**格列表**：刻度名 + 每一圈的格数合一（格数 = 行数） */
+  .cf-cells{max-height:190px;overflow-y:auto;margin-bottom:5px}
+  .cf-cell-row{display:grid;grid-template-columns:16px 1fr 20px;gap:6px;align-items:center;margin-bottom:4px}
+  .cf-no{font-size:10px;color:var(--text-dim);text-align:right}
+  .cf-cell-row input{
+    font-size:11px;padding:2px 6px;border-radius:6px;font-family:inherit;
+    border:1px solid rgba(127,127,127,.35);background:transparent;color:var(--text);
+  }
+  .cf-del{
+    width:18px;height:18px;padding:0;border-radius:50%;border:0;background:transparent;
+    color:var(--text-dim);font-size:13px;line-height:1;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .cf-del:hover{background:rgba(255,59,48,.16);color:#d33}
+  .cf-add{
+    width:100%;padding:4px 0;border-radius:7px;cursor:pointer;font-size:11px;font-family:inherit;
+    border:1px dashed rgba(127,127,127,.5);background:transparent;color:var(--text-dim);
+  }
+  .cf-add:hover{border-color:var(--accent);color:var(--accent)}
+  /* 「新增自定义字段」中心弹窗**内部**的表单：名称 / 绑定到 / 周期类型 / 参数 / 刻度名 */
+  .cf-row{display:flex;align-items:center;gap:6px;margin-bottom:6px}
+  .cf-row label{font-size:11px;color:var(--text-dim);width:54px;flex:0 0 54px}
+  .cf-row input,.cf-row select,.cf-row textarea{
+    flex:1;min-width:0;font-size:11px;padding:3px 5px;border-radius:6px;font-family:inherit;
+    border:1px solid rgba(127,127,127,.35);background:transparent;color:var(--text);
+  }
+  .cf-row textarea{resize:vertical}
+  .cf-btns{justify-content:flex-end;gap:8px;margin-bottom:0}
+  .cf-btns button{
+    font-size:11px;padding:3px 10px;border-radius:6px;cursor:pointer;
+    border:1px solid rgba(127,127,127,.35);background:transparent;color:var(--text);
+  }
+  .cf-btns button.primary{border-color:var(--accent);color:var(--accent)}
+  .cf-tip{font-size:10px;color:var(--text-dim);margin:-2px 0 6px 60px;line-height:1.4}
+  /* 「新增自定义字段」= **独立的中心弹窗**（不内联在字段弹层下方） */
+  .mask{
+    position:fixed;inset:0;z-index:60;display:none;align-items:center;justify-content:center;
+    background:rgba(0,0,0,.28);backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);
+  }
+  .mask.on{display:flex}
+  .modal{
+    width:300px;max-width:calc(100vw - 32px);padding:14px 14px 12px;border-radius:14px;
+    background:var(--panel);border:1px solid var(--panel-brd);box-shadow:var(--shadow);
+    backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);
+  }
+  .modal-hd{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+  .modal-hd b{font-size:12px;font-weight:600;color:var(--text)}
+  .modal-x{
+    width:20px;height:20px;padding:0;border-radius:50%;border:0;background:transparent;
+    color:var(--text-dim);font-size:15px;line-height:1;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;
+  }
+  .modal-x:hover{background:rgba(127,127,127,.16);color:var(--text)}
+  /* 选框：圆点样式（外观自绘，仍用 checkbox 语义 —— 每项互不影响、可多选） */
+  .tb-pop input[type=checkbox]{
+    appearance:none;-webkit-appearance:none;margin:0;padding:0;
+    width:13px;height:13px;border-radius:50%;position:relative;cursor:pointer;
+    border:1.5px solid rgba(127,127,127,.75);background:transparent;
+    transition:border-color .15s,background .15s;
+  }
+  .tb-pop input[type=checkbox]:hover{border-color:var(--accent)}
+  .tb-pop input[type=checkbox]:checked{border-color:var(--accent)}
+  .tb-pop input[type=checkbox]:checked::after{
+    content:'';position:absolute;left:50%;top:50%;width:7px;height:7px;
+    margin:-3.5px 0 0 -3.5px;border-radius:50%;background:var(--accent);
+  }
+
+  .tb-seg{display:flex;gap:6px}
+  .tb-seg button{
+    flex:1;height:28px;border-radius:9px;font-size:12px;font-family:inherit;cursor:pointer;
+    color:var(--text-dim);background:transparent;border:1px solid var(--panel-brd);transition:all .2s;
+  }
+  .tb-seg button.on{color:#fff;background:var(--accent);border-color:transparent}
+  .tb-h{font-size:11px;color:var(--text-dim);margin:12px 0 6px;display:flex;justify-content:space-between;align-items:center}
+  .tb-h a{color:var(--accent);cursor:pointer;text-decoration:none}
+  .tb-pop input[type=text]{
+    width:100%;height:28px;padding:0 9px;border-radius:9px;font-size:11px;font-family:inherit;
+    color:var(--text);background:rgba(127,127,127,.10);border:1px solid var(--panel-brd);outline:none;
+  }
+  .tb-pop input[type=text]:focus{border-color:var(--accent)}
+  .tb-row{display:flex;align-items:center;gap:8px;margin-top:7px}
+  /* ⚠ 这几条只给**弹层内部**的按钮（小一号的 26px 灰底）。
+     原先写成裸 `.tb-btn`，会把顶栏那套 32px 玻璃外观**整条覆盖**掉 ⟹ 顶栏 6 个控件
+     高度 / 配色各不相同（复位、暂停 32px 玻璃；顺、字段、视图、主题 26px 灰底亮字）。
+     限定到 .tb-pop 内之后，顶栏才真正统一。 */
+  .tb-pop .tb-btn{
+    height:26px;padding:0 11px;border-radius:9px;font-size:11px;font-family:inherit;cursor:pointer;
+    color:var(--text);background:rgba(127,127,127,.12);border:1px solid var(--panel-brd);
+  }
+  .tb-pop .tb-btn:hover{background:rgba(127,127,127,.20)}
+  .tb-btn.drag{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .tb-hint{font-size:10px;color:var(--text-dim)}
+  .tb-tip{font-size:11px;color:var(--text-dim);margin-top:6px;min-height:14px;line-height:1.4}
+  .tb-tip.err{color:#ff6b6b}
+
+  /* ── 顶部**居中**搜索框（放大镜在右侧，2026-09-25）──
+     静默：空着时 placeholder 常显「当前时:分」；点击可输入；搜索 = 暂停 + 拨向该时刻。
+     外观与顶栏那套玻璃控件同一规格：高度 = var(--tb-h)、圆角 12、hairline 亮边。 */
+  #seek{
+    position:fixed;top:calc(10px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:21;
+    display:flex;align-items:center;height:var(--tb-h);padding:0 3px 0 8px;border-radius:13px;
+    background:var(--panel);border:1px solid var(--panel-brd);
+    backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%);
+    box-shadow:var(--shadow);transition:border-color .2s;
+  }
+  #seek:hover{border-color:rgba(127,127,127,.55)}
+  #seek.on{border-color:var(--accent)}          /* 已拨离此刻 */
+  #seek input{
+    width:66px;height:100%;border:0;background:transparent;outline:none;
+    font-family:inherit;font-size:12px;color:var(--text);text-align:center;
+    font-variant-numeric:tabular-nums;letter-spacing:.4px;transition:width .18s ease;
+  }
+  #seek input::placeholder{color:var(--text-dim);opacity:.8}   /* 静默：当前时:分 */
+  #seek input:focus{width:134px;text-align:left}               /* 展开，够写 2026-09-25 14:30 */
+  #seekBtn{
+    flex:0 0 auto;width:20px;height:20px;margin-left:2px;padding:0;border:0;border-radius:50%;
+    background:transparent;color:var(--text-dim);cursor:pointer;
+    display:flex;align-items:center;justify-content:center;transition:color .15s,background .15s;
+  }
+  #seekBtn:hover{color:var(--text);background:rgba(127,127,127,.14)}
+  #seek.on #seekBtn{color:var(--accent)}
+  /* 搜索框下方的一行小提示（结果 / 报错），默认透明不占位 */
+  #seekTip{
+    position:fixed;top:calc(42px + env(safe-area-inset-top));left:50%;z-index:21;
+    transform:translateX(-50%) translateY(-3px);
+    padding:3px 8px;border-radius:8px;font-size:10px;line-height:1.4;white-space:nowrap;
+    color:var(--text-dim);background:var(--panel);border:1px solid var(--panel-brd);
+    backdrop-filter:blur(20px) saturate(180%);-webkit-backdrop-filter:blur(20px) saturate(180%);
+    opacity:0;pointer-events:none;transition:opacity .18s ease,transform .18s ease;
+  }
+  #seekTip.on{opacity:1;transform:translateX(-50%) translateY(0)}
+  #seekTip.err{color:#ff6b6b}
+
+  #tip{
+    position:fixed;left:0;top:0;max-width:260px;padding:10px 14px;border-radius:12px;
+    background:var(--panel);border:1px solid var(--panel-brd);
+    backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);
+    box-shadow:var(--shadow);font-size:12px;line-height:1.65;pointer-events:none;
+    opacity:0;transform:translateY(-4px);transition:opacity .12s ease,transform .12s ease;z-index:9;
+  }
+  #tip.on{opacity:1;transform:translateY(0)}
+  #tip h4{font-size:12px;font-weight:600;display:flex;align-items:center;gap:6px;margin-bottom:6px}
+  #tip h4 i{font-style:normal;font-size:10px;padding:1px 6px;border-radius:6px;background:rgba(127,127,127,.18);color:var(--text-dim)}
+  #tip .r{color:var(--text-dim);font-variant-numeric:tabular-nums}
+  #tip .r b{color:var(--text);font-weight:500}
+  #tip hr{border:0;border-top:1px solid var(--panel-brd);margin:6px 0}
+</style>
+</head>
+<body>
+<canvas id="wall"></canvas>
+<div id="tip"></div>
+
+<!-- 顶部设置栏（右对齐） -->
+<!-- 新增自定义字段：中心弹窗（点字段弹层里的「＋」打开） -->
+<div class="mask" id="cfMask">
+  <div class="modal">
+    <div class="modal-hd">
+      <b>新增自定义环</b>
+      <button type="button" class="modal-x" id="cfX" title="关闭">×</button>
+    </div>
+    <div id="cfBody"></div>
+  </div>
+</div>
+
+<div id="topbar">
+  <div id="pause" title="已冻结">⏸</div>
+
+  <button class="tb-btn" id="btnDir" title="所有视图的刻度滑动方向">顺</button>
+
+  <div class="tb-wrap">
+    <button class="tb-btn" id="btnFields">字段</button>
+    <div class="tb-pop" id="popFields"></div>
+  </div>
+
+  <div class="tb-wrap">
+    <button class="tb-btn" id="btnView">视图</button>
+    <div class="tb-pop" id="popView">
+      <div class="tb-seg" id="viewSeg">
+        <button data-view="year" class="on">轮盘</button>
+        <button data-view="wall">流视</button>
+      </div>
+      <!-- 初始文案与 VIEW_TIP.year 保持一致：首屏不等 JS 就能读到对的说明（默认视图 = 轮盘） -->
+      <div class="tb-tip" id="viewTip">轮盘：内环 = 农历年（干支）· 拖中心圆 = 移动表盘（松手磁性吸附：四边，以及页面垂直 / 水平两条中心线 —— 与四边同规则，内圆盖住哪条就吸哪条，两条都盖住 = 吸到屏幕正中；贴左/贴右/贴顶时「此刻」刻度转正、环厚反置为「高 &gt; 宽」） · 滚轮 = 整体缩放（双击表盘外还原），拖环缝 = 调环厚（逐环连拖，双击恢复），拖中心圆那条缝 = 缩放中心圆（往外可放大到各环最薄，双击恢复）</div>
+    </div>
+  </div>
+
+  <div class="tb-wrap">
+    <button class="tb-btn" id="btnTheme">主题</button>
+    <div class="tb-pop" id="popTheme">
+      <div class="tb-seg">
+        <button data-theme="light" class="on">亮色</button>
+        <button data-theme="dark">暗色</button>
+      </div>
+      <div class="tb-h"><span>背景</span><a id="bgReset">恢复默认</a></div>
+      <input type="text" id="bgUrl" placeholder="图片 URL 或本地路径，回车应用">
+      <div class="tb-row">
+        <button class="tb-btn" id="bgPick">选择本地图片…</button>
+        <span class="tb-hint">或把文件拖到此处</span>
+      </div>
+      <input type="file" id="bgFile" accept="image/*" hidden>
+      <div class="tb-tip" id="bgTip">留空 = 使用渐变光斑背景<br>本地路径如 C:\图片\a.jpg 或 file:///C:/图片/a.jpg 均可</div>
+    </div>
+  </div>
+</div>
+
+<!-- 顶部居中：搜索时刻（静默显示当前 时:分；点击可输入，回车 / 点放大镜 = 暂停并拨向该时刻） -->
+<div id="seek" title="搜索时刻（不写日期 = 今天，不写时刻 = 00:00）&#10;时间：14:30 · 14:30:20 · 1430 · 14点30分 · 14&#10;日期：9-25 · 9/25 · 9月25日 · 25日 · 2026-09-25 · 2026年9月25日 · 20260925 · 09/25/2026 · 2026-09-25T14:30 · 2026-09&#10;相对：今天 · 明天 · 后天 · 昨天 · 前天 · 3天后 · 2天前 · +3天 · 1周后 · 2个月后 · 1年后 · 周六 · 下周六 · 本周五&#10;回车 / 点放大镜 = 暂停轮盘并拨向该时刻；Esc 或清空后回车 = 回到此刻">
+  <input id="seekInput" type="text" autocomplete="off" spellcheck="false" placeholder="--:--" aria-label="搜索时刻">
+  <button type="button" id="seekBtn" title="搜索（回车同效）" aria-label="搜索">
+    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+      <circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 20.5 20.5"/>
+    </svg>
+  </button>
+</div>
+<div id="seekTip"></div>
+
+<!-- 左上角：表盘复位（圆心位置 / 各环厚度 / 外缘半径 / 整体缩放 → 全部默认） -->
+<button id="btnReset" title="把表盘恢复默认：圆心位置、各环厚度、外缘半径、整体缩放">复位</button>
+
+<script>
+'use strict';
+/* =========================================================================
+   天时 · BrickClock  —— 单文件、零外部依赖、双击即开
+   结构：① CONFIG  ② LUNAR  ③ TIME  ④ BRICK  ⑤ LAYOUT  ⑥ RENDER  ⑦ INTERACT  ⑧ UI
+   ========================================================================= */
+
+/* ============ ① CONFIG ============ */
+
+/* 层配置（PRD 6.2）。渲染函数只读此表，改一行数字即可调几何。
+   排布（决策 5）：按**单位分组**，同单位内公历在上、农历在下并紧贴对齐；
+   秒/分不分历法 → 只有公历一行。共 10 层。
+   w 砖宽 / h 砖高(厚度) / gapX 水平灰缝 / order 行序 / fontSize / visible / dim */
+var LAYER_CONFIG = [
+  {key:'gregorian:sec',  cal:'gregorian', unit:'sec',  order:0, w:64,  h:22, gapX:6, fontSize:11, visible:true, dim:1.00},
+  {key:'gregorian:min',  cal:'gregorian', unit:'min',  order:1, w:88,  h:26, gapX:6, fontSize:13, visible:true, dim:1.00},
+  {key:'gregorian:hour', cal:'gregorian', unit:'hour', order:2, w:116, h:30, gapX:6, fontSize:15, visible:true, dim:1.00},
+  {key:'lunar:hour',     cal:'lunar',     unit:'hour', order:3, w:116, h:26, gapX:6, fontSize:13, visible:true, dim:0.86},
+  {key:'gregorian:day',  cal:'gregorian', unit:'day',  order:4, w:148, h:34, gapX:6, fontSize:17, visible:true, dim:1.00},
+  {key:'lunar:day',      cal:'lunar',     unit:'day',  order:5, w:148, h:29, gapX:6, fontSize:15, visible:true, dim:0.86},
+  // 周：决策 11 起与「天」对齐 —— 按天步进、step 与日层相同(154)，砖面显示星期（日→六循环）
+  {key:'gregorian:week', cal:'gregorian', unit:'week', order:6, w:148, h:36, gapX:6, fontSize:18, visible:true, dim:1.00},
+  {key:'gregorian:month',cal:'gregorian', unit:'month',order:7, w:190, h:38, gapX:6, fontSize:19, visible:true, dim:1.00},
+  {key:'lunar:month',    cal:'lunar',     unit:'month',order:8, w:190, h:32, gapX:6, fontSize:16, visible:true, dim:0.86},
+  {key:'gregorian:year', cal:'gregorian', unit:'year', order:9, w:240, h:44, gapX:6, fontSize:22, visible:true, dim:1.00},
+  /* 农历年（2026-09-16）：已**拆成「天干 + 地支」两环**各自循环（一年一格）⟹ 本层只当**开关**，
+     不再自绘（`master:1`）；两个新环用 `follow` 挂在它下面，勾选它 = 两环一起出现。
+     想让「农历年（干支年）」这一环/行回来：删掉 `master:1` 即可。 */
+  {key:'lunar:year',     cal:'lunar',     unit:'year', order:10,w:240, h:37, gapX:6, fontSize:19, visible:true, dim:0.86, master:1},
+  {key:'lunar:gan',      cal:'lunar',     unit:'gan',  order:10.3, w:240, h:30, gapX:6, fontSize:17, visible:true, dim:0.86, follow:'lunar:year'},
+  {key:'lunar:zhi',      cal:'lunar',     unit:'zhi',  order:10.6, w:240, h:30, gapX:6, fontSize:17, visible:true, dim:0.86, follow:'lunar:year'}
+];
+
+/* ── 自定义字段（决策 13，2026-09-13）────────────────────────────────────
+   这里只放「**可供添加**」的字段定义；用户实际启用了哪些由 `CUSTOM_FIELDS` 记录并存 localStorage。
+   与内置层**完全同构**：一旦启用就同时成为流视的一行 + 轮盘的一环。
+   order 用小数即可插在既有两环之间（3.5 = 排在「时 3」与「日 4」之间）。 */
+var CUSTOM_FIELDS = [];                      // 已启用的自定义字段 id
+var CUSTOM_FIELD_DEFS = {
+  'shichen:meridian': {
+    label:'归经',        // 只写**字段名**；不写它绑定的单位 —— 位置（对齐到哪一列）已经表达了
+    bind:'shichen',      // 绑定**时辰** ⟹ 周期 2 时、格数 12 自动跟随；菜单里归入「时」列
+    cal:'lunar',
+    /* ⚠ labels 不能在这里写：SHICHEN_MERIDIAN 定义在下面的 LUNAR 块里（且 test_lunar.js 要从该块导出它，
+       不能往上搬）⟹ 此刻还是 undefined。改在 SHICHEN_MERIDIAN 声明之后补挂（见下）。 */
+    layer:{ key:'custom:shichen:meridian', cal:'custom', unit:'shichen:meridian', order:3.5,
+            w:130, h:28, gapX:6, fontSize:15, dim:0.90, visible:true }
+  },
+  /* 时辰（十二地支）的**阴阳五行**：子 = 阳水 … 亥 = 阴水（12 格，与 SHICHEN 一一对应）。
+     ★ 2026-09-16 改为**走新建路径的能力**：绑「时辰」+ 自定义格数 12 + **计算型刻度名 `fmt:'yy5'`**
+       ⟹ 不再靠静态名表（labels），顺带实测「绑步进 + 自定义格数」与「由引擎计算刻度名」两条能力。 */
+  'shichen:yy5': {
+    label:'阴阳五行',
+    bind:'shichen',
+    N:12,
+    fmt:'yy5',
+    cal:'lunar',
+    layer:{ key:'custom:shichen:yy5', cal:'custom', unit:'shichen:yy5', order:3.6,
+            w:150, h:28, gapX:6, fontSize:15, dim:0.90, visible:true }
+  }
+};
+
+/* 可绑定的单位（**周期与格数一律跟随被绑定的单位**，不由用户另填）。
+   「时辰」是正式单位（12 格 × 2 时）故也在列；COL_OF 给出它在字段菜单里**归到哪一列**
+   （时辰本身不在 FLD_COLS 里，归入「时」那一列）。 */
+var BIND_UNITS = ['year','month','week','day','hour','shichen','min','sec'];
+var COL_OF = { shichen:'hour' };
+function bindCol(u){ return COL_OF[u] || u; }
+
+/* ── 用户**自建**字段（区别于上面的内置预置）────────────────────────────
+   定义存 localStorage（cfg.uf），运行时同样挂进 CUSTOM_FIELD_DEFS ⟹ 与内置字段同构。
+   **绑定了单位**时：周期与格数跟随它（d.bind / d.cal），不存 period / N；
+   **未绑定**时才自己定义，三种周期类型（与 makeEngine 的三类现成引擎一一对应）：
+     fixed   定长周期：period(ms) + N（每圈格数）⟹ 一圈 = N × period
+     anchor  锚点周期：同上 + anchor(ms 起点)
+     table   时刻表：points[ms...]（不规则周期，如二十四节气）⟹ N = 点数 */
+var USER_FIELDS = [], _ufSeq = 0;
+/* 字段定义查找：先查用户自建（USER_FIELDS），再查内置预置（CUSTOM_FIELD_DEFS） ——
+   预置的「归经」也是绑在时辰上的自定义字段，故必须能在这里被找到。 */
+function customDefById(id){
+  var i;
+  for (i = 0; i < USER_FIELDS.length; i++) if (USER_FIELDS[i].id === id) return USER_FIELDS[i];
+  var p = CUSTOM_FIELD_DEFS[id];
+  if (p && (p.bind || p.kind)) return p;
+  return null;
+}
+function makeCustomEngine(d){
+  /* ★ **已绑定单位** ⟹ 周期与格数**直接跟随它**，无需自己定义：
+       引擎就是被绑定单位的引擎（时辰 = 12 格 × 2 时、时 = 24 格 × 1 时…），
+       本字段只负责提供**另一套刻度文字**。 */
+  if (d.bind) {
+    var be0 = makeEngine(d.cal || 'gregorian', d.bind);
+    /* ★ 2026-09-16：**绑定后仍可自定义格数** —— 步进（posOf / startOf）跟随被绑单位，
+       但「一圈几格」由本字段自己定（d.N）。典型：天干按「年」步进却要 **10 格**一圈
+       （年引擎自带 N=12）。没填 d.N ⟹ 完全跟随，与从前一致。 */
+    if (d.N) return { N:d.N, posOf:be0.posOf, startOf:be0.startOf };
+    return be0;
+  }
+  if (d.kind === 'table') {
+    var pts = d.points;
+    return { N:pts.length,
+             posOf:function(t){ return findPos(pts, t); },
+             startOf:function(p){ return pts[Math.max(0, Math.min(pts.length - 1, p))]; } };
+  }
+  var per = d.period, anch = d.anchor || 0;
+  return { N:d.N,
+           posOf:function(t){ return Math.floor((t - anch) / per); },
+           startOf:function(p){ return anch + p * per; } };
+}
+/* ★ **刻度名来源：由引擎计算**（2026-09-16）—— 自定义字段除了「逐格填名表」，
+   还可以选一种**生成器**：每格按该格起始时刻算出文字，格数变了也不会错位。
+   新增一种只需在这里加一行（UI 下拉由 CELL_FMT_CN / CELL_FMT_TIP 自动列出）。 */
+var CELL_FMT = {
+  /* 天干 / 地支：按该格的**农历年**取干支的一个字（与「农历年」同一时刻刻度） */
+  gan:function(t){ var lu = lunarCalcByTime(t); return lu.ok ? ganzhiOfYear(lu.year).charAt(0) : '·'; },
+  zhi:function(t){ var lu = lunarCalcByTime(t); return lu.ok ? ganzhiOfYear(lu.year).charAt(1) : '·'; },
+  /* 时辰（十二地支）的阴阳五行：子 = 阳水 … 亥 = 阴水 */
+  yy5:function(t){ return SHICHEN_YY5[shichenIndexOfHour(new Date(t).getHours())] || ''; },
+  /* 日柱（日干支）：按该格的**当日**取 —— 格的起始时刻恒为当地 0 点（早于 23:00），
+     故不受「子时换日」影响，格 ↔ 日柱一一对应。自建环绑「日」+ 选本刻度名即得日柱环 */
+  dayGz:function(t){ return ganzhiOfDay(t); }
+};
+var CELL_FMT_CN = { gan:'天干（按农历年推算）', zhi:'地支（按农历年推算）', yy5:'时辰 · 阴阳五行',
+                    dayGz:'日柱（日干支）' };
+var CELL_FMT_TIP = {
+  gan:'每格按该格的**农历年**取天干字（甲乙丙…），10 格正好一轮',
+  zhi:'每格按该格的**农历年**取地支字（子丑寅…），12 格正好一轮',
+  yy5:'每格按所属**时辰**取阴阳五行（子=阳水 … 亥=阴水），不必逐格填名',
+  dayGz:'每格按该格**当日**取日柱（甲子…癸亥），60 日一轮。换日时刻 = 子时 23:00（DAY_ROLL_HOUR）'
+};
+/* 自建字段的单元格文字：① 计算型刻度名（d.fmt）② 名表 ③ 序号 */
+function customCellText(id, tNow){
+  var d = customDefById(id), i;
+  if (!d) return '';
+  if (d.fmt && CELL_FMT[d.fmt]) return CELL_FMT[d.fmt](tNow);   // 由引擎计算 ⟹ 直接按时刻算
+  if (d.bind) {                       // 绑定单位 ⟹ 格数取该单位的 N（或自定义 d.N），序号 = pos 对 N 取模
+    var be = engOf(d.cal || 'gregorian', d.bind);
+    var bn = d.N || ((typeof be.N === 'function') ? be.N(tNow) : (be.N || 12));
+    i = ((be.posOf(tNow) % bn) + bn) % bn;
+  }
+  else if (d.kind === 'table') i = findPos(d.points, tNow) % d.points.length;
+  else i = ((Math.floor((tNow - (d.anchor || 0)) / d.period) % d.N) + d.N) % d.N;
+  if (i < 0) i = 0;
+  return (d.labels && d.labels[i]) ? d.labels[i] : ('' + (i + 1));
+}
+/* 把一条自建定义挂进 CUSTOM_FIELD_DEFS 并启用（order = 绑定单位的 order + 0.5） */
+function addUserField(d, silent){
+  /* 列位与砖宽按 bindCol 找基准层（时辰 ⟹ 用「时」那一层）。
+     ⚠ layer.cal 恒为 'custom'：makeEngine 靠它把 unit（= 字段 id）转给 makeCustomEngine；
+        真正的历法放在 d.cal 里，由 makeCustomEngine 拿去构造被绑定单位的引擎。 */
+  var base = null, i;
+  for (i = 0; i < LAYER_CONFIG.length; i++) if (LAYER_CONFIG[i].unit === bindCol(d.bind)) { base = LAYER_CONFIG[i]; break; }
+  /* ⚠ 把 cal / N / fmt / labels 一并存进 CUSTOM_FIELD_DEFS：
+     引擎与刻度名都靠它们（USER_FIELDS 里那份只在恢复时用到）。 */
+  CUSTOM_FIELD_DEFS[d.id] = {
+    label:d.label, bind:d.bind, cal:d.cal, N:d.N, fmt:d.fmt, labels:d.labels, user:1,
+    layer:{ key:'custom:' + d.id, cal:'custom', unit:d.id, order:(base ? base.order : 0) + 0.5,
+            w:(base ? base.w : 130), h:28, gapX:6, fontSize:15, dim:0.90, visible:true }
+  };
+  addCustomField(d.id, silent);
+}
+
+/* 玻璃双主题（R5 拍板）。iOS 材质语言：半透明磨砂 + hairline 亮边 + 背景彩色光斑 */
+var THEMES = {
+  light:{
+    dark:false,
+    bgTop:'#f3f5f9', bgBot:'#e2e6ef',
+    blobs:[
+      {x:0.14,y:0.18,r:0.52,c:'rgba(74,144,255,.30)'},
+      {x:0.86,y:0.28,r:0.46,c:'rgba(160,107,255,.22)'},
+      {x:0.62,y:0.88,r:0.55,c:'rgba(52,199,214,.20)'},
+      {x:0.28,y:0.80,r:0.42,c:'rgba(255,184,107,.20)'}
+    ],
+    brickTop:'rgba(255,255,255,.62)', brickBot:'rgba(255,255,255,.34)',
+    brickBorder:'rgba(255,255,255,.85)', brickHi:'rgba(255,255,255,.95)', brickLo:'rgba(16,24,40,.10)',
+    sheen:'rgba(255,255,255,.34)',
+    futTop:'rgba(255,255,255,.30)', futBot:'rgba(255,255,255,.12)', futBorder:'rgba(255,255,255,.70)',
+    text:'#1b1b1f', textFut:'rgba(27,27,31,.42)',
+    bgVeil:'rgba(255,255,255,.26)',                       // 自定义背景之上的遮罩，保证砖与文字可读
+    accent:'#0071ff'                                      // 仅用于 UI 控件（按钮选中态等）
+    // 注：accentSoft / 中心线配色 已随决策 9（取消高亮）移除，不再定义
+  },
+  dark:{
+    dark:true,
+    bgTop:'#0b0d13', bgBot:'#05060a',
+    blobs:[
+      {x:0.16,y:0.20,r:0.55,c:'rgba(43,92,255,.34)'},
+      {x:0.84,y:0.26,r:0.48,c:'rgba(122,60,255,.30)'},
+      {x:0.60,y:0.86,r:0.58,c:'rgba(0,194,209,.20)'},
+      {x:0.26,y:0.82,r:0.44,c:'rgba(255,95,143,.16)'}
+    ],
+    brickTop:'rgba(255,255,255,.13)', brickBot:'rgba(255,255,255,.05)',
+    brickBorder:'rgba(255,255,255,.18)', brickHi:'rgba(255,255,255,.30)', brickLo:'rgba(0,0,0,.38)',
+    sheen:'rgba(255,255,255,.07)',
+    futTop:'rgba(255,255,255,.05)', futBot:'rgba(255,255,255,.02)', futBorder:'rgba(255,255,255,.13)',
+    text:'#f2f3f7', textFut:'rgba(242,243,247,.38)',
+    bgVeil:'rgba(4,6,10,.44)',
+    accent:'#4da3ff'
+  }
+};
+
+var IN_UNIT_GAP = 6;       // 同单位内「公历行 ↔ 农历行」的垂直灰缝（贴紧，表示同一段时间）
+var CROSS_UNIT_GAP = 16;   // 跨单位组的间距（分隔不同时间尺度；原 24，按程乾要求缩小 1/3）
+var WALL_TOP = 52, WALL_BOTTOM = 24;   // 顶栏下方 / 视口底部留白（底部主题条已取消）
+
+var LAYERS = [], WALL_TOTAL_H = 462;
+function wallHeightOf(list){            // 墙总高随「可见层」动态变化（字段菜单可增删层）
+  var sum = 0, i;
+  for (i = 0; i < list.length; i++) sum += list[i].h;
+  for (i = 0; i < list.length - 1; i++) {
+    sum += (list[i].unit === list[i + 1].unit) ? IN_UNIT_GAP : CROSS_UNIT_GAP;
+  }
+  return sum;
+}
+/* 跟随层（2026-09-16）：天干 / 地支两环**自己没有勾选框**（FLD_COLS 里没有这两个单位），
+   由「农历年」那一个开关统一控制显隐 ⟹ 任何改动之后把它俩同步一次。 */
+function syncFollowLayers(){
+  var i, j, L;
+  for (i = 0; i < LAYER_CONFIG.length; i++) {
+    L = LAYER_CONFIG[i];
+    if (!L.follow) continue;
+    for (j = 0; j < LAYER_CONFIG.length; j++) {
+      if (LAYER_CONFIG[j].key === L.follow) { L.visible = LAYER_CONFIG[j].visible; break; }
+    }
+  }
+}
+function buildLayers(){
+  syncFollowLayers();                       // 先让跟随层跟上，再筛 visible
+  LAYERS = LAYER_CONFIG.filter(function(l){ return l.visible && !l.master; })   // master = 只当开关，不自绘
+                       .sort(function(a,b){ return a.order - b.order; });
+  WALL_TOTAL_H = wallHeightOf(LAYERS);   // 11 层全开 = 354 + 4×6 + 6×16 = 474
+}
+buildLayers();
+
+/* ── 砖高拖拽（把决策 2 的「高度可调」做成手势）────────────────────────
+   墙里每一处「行间灰缝」就是一条可拖拽的缝：按住上下拖 → 缝**上方整体**变高/变矮，
+   缝**下方整体**反向补偿（两侧高度之和守恒 ⇒ 总高 WALL_TOTAL_H 与缩放 S 不变，
+   墙的垂直位置、其余各行都不动，手感稳定）。
+   先由紧贴缝的那两行此消彼长；某行触到硬限后余量**溢出给同一单位组的相邻行**，
+   故可一直拖到该侧整个单位组都触限（详见 INTERACT 段 seamAddH）。
+   硬约束：**宽 > 高 恒成立** —— 砖高上限 = 砖宽 × BRICK_MAX_H_RATIO(0.9)，
+   下限 MIN_LAYER_H。双击某条缝 = 该两侧单位组恢复默认高度。 */
+var MIN_LAYER_H = 10;                 // 砖高下限（px，S = 1.0 基准）
+var BRICK_MAX_H_RATIO = 0.90;         // 砖高上限 = 砖宽 × 该值 → 始终保证 宽 > 高
+var SEAM_HIT_PX = 7;                  // 「缝」拖拽命中半宽（屏幕像素）
+var LAYER_H_DEFAULT = LAYER_CONFIG.map(function(l){ return l.h; });   // 各层默认砖高（双击恢复用）
+function maxLayerH(L){ return L.w * BRICK_MAX_H_RATIO; }
+function clampLayerH(L, v){ return clamp(v, MIN_LAYER_H, maxLayerH(L)); }
+
+/* ============ ② LUNAR ============ */
+/* === LUNAR-BEGIN === */
+/* 农历模块 · 单一数据源（F4）
+   数据来源：calendar.js（Jea杨 / jjonline，GitHub jjonline/calendar.js v1.0.3）
+   原始数据溯源：香港天文台 公历农历对照 https://data.weather.gov.hk/gts/time/conversion1_text_c.htm
+   覆盖：1900-01-31 ~ 2100-12-31，共 201 个整数位域：
+     bit0-3   闰月月份（0 = 无闰月）
+     bit4     闰月天数（1 = 30 天，0 = 29 天）
+     bit5-16  正月…十二月大小（1 = 30 天，0 = 29 天）
+   注：权威表不含"春节偏移"位，春节由 1900-01-31 起累计年长推导（等价且可验证）。
+   严禁手写/猜测/AI 生成数据。如有修正须回到上述出处核对。                       */
+var LUNAR_INFO = [
+  0x04bd8,0x04ae0,0x0a570,0x054d5,0x0d260,0x0d950,0x16554,0x056a0,0x09ad0,0x055d2, //1900-1909
+  0x04ae0,0x0a5b6,0x0a4d0,0x0d250,0x1d255,0x0b540,0x0d6a0,0x0ada2,0x095b0,0x14977, //1910-1919
+  0x04970,0x0a4b0,0x0b4b5,0x06a50,0x06d40,0x1ab54,0x02b60,0x09570,0x052f2,0x04970, //1920-1929
+  0x06566,0x0d4a0,0x0ea50,0x06e95,0x05ad0,0x02b60,0x186e3,0x092e0,0x1c8d7,0x0c950, //1930-1939
+  0x0d4a0,0x1d8a6,0x0b550,0x056a0,0x1a5b4,0x025d0,0x092d0,0x0d2b2,0x0a950,0x0b557, //1940-1949
+  0x06ca0,0x0b550,0x15355,0x04da0,0x0a5b0,0x14573,0x052b0,0x0a9a8,0x0e950,0x06aa0, //1950-1959
+  0x0aea6,0x0ab50,0x04b60,0x0aae4,0x0a570,0x05260,0x0f263,0x0d950,0x05b57,0x056a0, //1960-1969
+  0x096d0,0x04dd5,0x04ad0,0x0a4d0,0x0d4d4,0x0d250,0x0d558,0x0b540,0x0b6a0,0x195a6, //1970-1979
+  0x095b0,0x049b0,0x0a974,0x0a4b0,0x0b27a,0x06a50,0x06d40,0x0af46,0x0ab60,0x09570, //1980-1989
+  0x04af5,0x04970,0x064b0,0x074a3,0x0ea50,0x06b58,0x055c0,0x0ab60,0x096d5,0x092e0, //1990-1999
+  0x0c960,0x0d954,0x0d4a0,0x0da50,0x07552,0x056a0,0x0abb7,0x025d0,0x092d0,0x0cab5, //2000-2009
+  0x0a950,0x0b4a0,0x0baa4,0x0ad50,0x055d9,0x04ba0,0x0a5b0,0x15176,0x052b0,0x0a930, //2010-2019
+  0x07954,0x06aa0,0x0ad50,0x05b52,0x04b60,0x0a6e6,0x0a4e0,0x0d260,0x0ea65,0x0d530, //2020-2029
+  0x05aa0,0x076a3,0x096d0,0x04afb,0x04ad0,0x0a4d0,0x1d0b6,0x0d250,0x0d520,0x0dd45, //2030-2039
+  0x0b5a0,0x056d0,0x055b2,0x049b0,0x0a577,0x0a4b0,0x0aa50,0x1b255,0x06d20,0x0ada0, //2040-2049
+  0x14b63,0x09370,0x049f8,0x04970,0x064b0,0x168a6,0x0ea50,0x06b20,0x1a6c4,0x0aae0, //2050-2059
+  0x0a2e0,0x0d2e3,0x0c960,0x0d557,0x0d4a0,0x0da50,0x05d55,0x056a0,0x0a6d0,0x055d4, //2060-2069
+  0x052d0,0x0a9b8,0x0a950,0x0b4a0,0x0b6a6,0x0ad50,0x055a0,0x0aba4,0x0a5b0,0x052b0, //2070-2079
+  0x0b273,0x06930,0x07337,0x06aa0,0x0ad50,0x14b55,0x04b60,0x0a570,0x054e4,0x0d160, //2080-2089
+  0x0e968,0x0d520,0x0daa0,0x16aa6,0x056d0,0x04ae0,0x0a9d4,0x0a2d0,0x0d150,0x0f252, //2090-2099
+  0x0d520                                                                          //2100
+];
+
+var LUNAR_Y0 = 1900, LUNAR_Y1 = 2100;
+var EPOCH_UTC = Date.UTC(1900, 0, 31);          // 农历 1900 年正月初一 = 1900-01-31
+var DAY_MS = 86400000;
+
+var GAN     = ['甲','乙','丙','丁','戊','己','庚','辛','壬','癸'];
+var ZHI     = ['子','丑','寅','卯','辰','巳','午','未','申','酉','戌','亥'];
+var ANIMALS = ['鼠','牛','虎','兔','龙','蛇','马','羊','猴','鸡','狗','猪'];
+var MONTH_CN= ['正','二','三','四','五','六','七','八','九','十','冬','腊'];
+var DAY_TEN = ['初','十','廿','三'];
+var DAY_ONE = ['','一','二','三','四','五','六','七','八','九','十'];
+var SHICHEN = ['子','丑','寅','卯','辰','巳','午','未','申','酉','戌','亥'];
+/* 子午流注：时辰 → 归经（下标与 SHICHEN 对齐：0 子 → 胆经 … 11 亥 → 三焦经）。
+   口诀「肺寅大卯胃辰宫，脾巳心午小未中，申膀酉肾心包戌，亥焦子胆丑肝通」
+   ⟹ **寅 = 肺经、卯 = 大肠经**（不是寅 = 大肠）。 */
+var SHICHEN_MERIDIAN = ['胆经','肝经','肺经','大肠经','胃经','脾经','心经','小肠经','膀胱经','肾经','心包经','三焦经'];
+/* 归经的 12 个刻度名在此补挂（CUSTOM_FIELD_DEFS 定义时它还不存在）：与时辰一一对应（子→胆经 … 亥→三焦经） */
+CUSTOM_FIELD_DEFS['shichen:meridian'].labels = SHICHEN_MERIDIAN;
+
+/* 时辰（十二地支）的**阴阳五行**（下标与 SHICHEN 对齐：0 子 → 阳水 … 11 亥 → 阴水）。
+     阴阳：子寅辰午申戌 为**阳**，丑卯巳未酉亥 为**阴**；
+     五行：亥子 水、寅卯 木、巳午 火、申酉 金、辰戌丑未 土。
+   ⟹ 子=阳水 丑=阴土 寅=阳木 卯=阴木 辰=阳土 巳=阴火
+      午=阳火 未=阴土 申=阳金 酉=阴金 戌=阳土 亥=阴水 */
+var SHICHEN_YY5 = ['阳水','阴土','阳木','阴木','阳土','阴火',
+                   '阳火','阴土','阳金','阴金','阳土','阴水'];
+// 注：阴阳五行环已改用**计算型刻度名**（`fmt:'yy5'`，见 CELL_FMT）⟹ 不再需要静态名表补挂。
+
+function lunarLeapMonth(y){ return LUNAR_INFO[y - LUNAR_Y0] & 0xf; }
+function lunarLeapDays(y){ return lunarLeapMonth(y) ? (LUNAR_INFO[y - LUNAR_Y0] & 0x10000 ? 30 : 29) : 0; }
+function lunarMonthDays(y, m){
+  if (m < 1 || m > 12) return -1;
+  return (LUNAR_INFO[y - LUNAR_Y0] & (0x10000 >> m)) ? 30 : 29;
+}
+function lunarYearDays(y){
+  var sum = 348, i;
+  for (i = 0x8000; i > 0x8; i >>= 1) sum += (LUNAR_INFO[y - LUNAR_Y0] & i) ? 1 : 0;
+  return sum + lunarLeapDays(y);
+}
+
+/* 农历 y 年正月初一 距 1900-01-31 的天数 */
+function lunarYearStartOffset(y){
+  var off = 0;
+  for (var i = LUNAR_Y0; i < y; i++) off += lunarYearDays(i);
+  return off;
+}
+/* 农历 y 年 m 月 d 日（isLeap 表示是闰 m 月）距 1900-01-31 的天数 */
+function lunarDayOffsetOf(y, m, d, isLeap){
+  var off = lunarYearStartOffset(y), leap = lunarLeapMonth(y), i;
+  if (isLeap && leap === m) {
+    for (i = 1; i <= m; i++) off += lunarMonthDays(y, i);
+  } else {
+    for (i = 1; i < m; i++) {
+      off += lunarMonthDays(y, i);
+      if (leap > 0 && i === leap) off += lunarLeapDays(y);
+    }
+  }
+  return off + (d - 1);
+}
+/* 公历 y-m-d 距 1900-01-31 的天数（UTC 计算，避开时区/DST） */
+function solarDayIndex(y, m, d){
+  return Math.round((Date.UTC(y, m - 1, d) - EPOCH_UTC) / DAY_MS);
+}
+/* 天数 -> 当地该日 00:00 的时间戳 */
+function dayIndexToMs(di){
+  var u = new Date(EPOCH_UTC + di * DAY_MS);
+  return new Date(u.getUTCFullYear(), u.getUTCMonth(), u.getUTCDate()).getTime();
+}
+/* 天数 -> {y,m,d} 公历 */
+function dayIndexToYmd(di){
+  var u = new Date(EPOCH_UTC + di * DAY_MS);
+  return { y: u.getUTCFullYear(), m: u.getUTCMonth() + 1, d: u.getUTCDate() };
+}
+
+function lunarDayCn(d){
+  if (d === 10) return '初十';
+  if (d === 20) return '二十';
+  if (d === 30) return '三十';
+  return DAY_TEN[Math.floor(d / 10)] + DAY_ONE[d % 10];
+}
+function lunarMonthCn(m, isLeap){ return (isLeap ? '闰' : '') + MONTH_CN[m - 1] + '月'; }
+/* 农历月砖面用大写数字（决策 6）：柒月 / 闰柒月 */
+var NUM_UPPER = ['壹','贰','叁','肆','伍','陆','柒','捌','玖','拾','拾壹','拾贰'];
+function lunarMonthCnNum(m, isLeap){ return (isLeap ? '闰' : '') + NUM_UPPER[m - 1] + '月'; }
+function ganzhiOfYear(ly){ return GAN[(ly - 4) % 10] + ZHI[(ly - 4) % 12]; }
+function animalOfYear(ly){ return ANIMALS[(ly - 4) % 12]; }
+function shichenIndexOfHour(h){ return Math.floor(((h + 1) % 24) / 2); }
+function shichenOfHour(h){ return SHICHEN[shichenIndexOfHour(h)] + '时'; }
+
+/* ── 干支地基 · 日柱 / 时柱（2026-09-23）────────────────────────────────
+   为什么放这里（LUNAR 块内，紧挨 ganzhiOfYear）：① test_lunar.js 直接抽取本块做断言，
+   新增函数必须在本块内才测得到；② 依赖的 solarDayIndex / GAN / ZHI / shichenIndexOfHour
+   全在本块内，不越界到 WALL 块。
+
+   ⚠ 日柱**不属于** lunarCalc：干支纪日与农历无关，且「子时换日」要读**小时**，
+     而 lunarCalc 按 (y,m,d) 缓存（见其 `_lunarCache`）—— 塞进去会造成缓存键与语义双重错位。
+     故日柱独立成函数，谁需要谁调用（砖面 / 环刻度 / 开穴）。
+
+   锚点（必须一次写对：旧版就是栽在锚点常数上，`jdn - 525871` 差了十万八千里，
+   见《天时-审查报告》§五）：本文件的日序号原点 di = 0 ↔ 1900-01-31（EPOCH_UTC），
+   该日是 **甲辰日**；甲辰在 60 甲子中排第 40（干序 40%10 = 0 = 甲 ✓，支序 40%12 = 4 = 辰 ✓）。
+   与 `(JDN + 49) % 60` 法（JDN(1900-01-31) = 2415051）逐位一致，并经权威万年历交叉验证：
+     di = 0      1900-01-31 → 甲辰        1900-01-01 → 甲戌
+     di = 18140  1949-10-01 → 甲子        36494  2000-01-01 → 戊午
+     di = 46256  2026-09-23 → 庚子（当日「丙午年 丁酉月 庚子日」，时柱 12:00 = 壬午）      */
+var DAY_GANZHI_EPOCH = 40;        // di = 0 的日柱序号（甲辰）
+/* 换日规则（用户 2026-09-23 拍板：**子平以 23:00 换日**）：
+   晚子时（23:00–24:00）与次日早子时（00:00–01:00）**共用同一根「次日」日柱**，且**时柱都是「子」**
+   —— 时柱用「次日日干」起子时（五鼠遁）。
+   例（可直接验证）：2026-09-23 是庚子日 ⟹ 09-23 23:30 与 09-24 00:30 **同为辛丑日、同为戊子时**
+   （辛日的子时：「丙辛从戊起」⟹ 戊子）。
+   改 0 = 午夜换日（部分流派）：晚子时归当日日柱，上述「同一根日柱」不再成立。 */
+var DAY_ROLL_HOUR = 23;
+
+/* 该时刻所属的「日序号」—— 按换日规则折算（23:00 及以后算次日） */
+function dayIndexRolled(t){
+  var d = new Date(t);
+  var di = solarDayIndex(d.getFullYear(), d.getMonth() + 1, d.getDate());
+  /* ⚠ 不能写成 `getHours() >= DAY_ROLL_HOUR`：DAY_ROLL_HOUR = 0 时该式恒真 ⟹ 每天都 +1 */
+  return (DAY_ROLL_HOUR > 0 && d.getHours() >= DAY_ROLL_HOUR) ? di + 1 : di;
+}
+/* 日序号 → 日柱。负序号（1900 之前）先取模再补正，避开 JS 负数取模 */
+function ganzhiOfDayIndex(di){
+  var k = ((di + DAY_GANZHI_EPOCH) % 60 + 60) % 60;
+  return GAN[k % 10] + ZHI[k % 12];
+}
+function ganzhiOfDay(t){ return ganzhiOfDayIndex(dayIndexRolled(t)); }
+
+/* 时柱 = 五鼠遁（日干 + 时支 → 时干）：时干序 = (日干序 × 2 + 时支序) mod 10
+   验：甲日子时 = 甲子；乙日子时 = 丙子（「乙庚丙作初」）；庚日午时 = 壬午 ✓ */
+function ganzhiOfHour(t){
+  var si = shichenIndexOfHour(new Date(t).getHours());
+  var dg = GAN.indexOf(ganzhiOfDay(t).charAt(0));
+  if (dg < 0) return '';
+  return GAN[(dg * 2 + si) % 10] + ZHI[si];
+}
+
+/* 预编译：所有农历月的初一（含闰月）；表长 ≈ 2484 */
+var LM_START = [], LM_LEAP = [], LM_NUM = [], LM_YEAR = [];
+var LY_START = [];
+(function buildLunarTables(){
+  var y, m, leap;
+  for (y = LUNAR_Y0; y <= LUNAR_Y1; y++) {
+    LY_START.push(lunarYearStartOffset(y));
+    leap = lunarLeapMonth(y);
+    for (m = 1; m <= 12; m++) {
+      LM_START.push(lunarDayOffsetOf(y, m, 1, false));
+      LM_LEAP.push(false); LM_NUM.push(m); LM_YEAR.push(y);
+      if (leap === m) {
+        LM_START.push(lunarDayOffsetOf(y, m, 1, true));
+        LM_LEAP.push(true); LM_NUM.push(m); LM_YEAR.push(y);
+      }
+    }
+  }
+})();
+var LUNAR_TOTAL_DAYS = LY_START[LY_START.length - 1] + lunarYearDays(LUNAR_Y1);   // 表内总天数（用于建表）
+var LUNAR_MAX_DI = Math.round((Date.UTC(2100, 11, 31) - EPOCH_UTC) / DAY_MS);      // 对外支持上限：2100-12-31（C3）
+
+function findPos(arr, v){                       // 最后一个 <= v 的下标
+  var lo = 0, hi = arr.length - 1, mid;
+  while (lo < hi) { mid = (lo + hi + 1) >> 1; if (arr[mid] <= v) lo = mid; else hi = mid - 1; }
+  return lo;
+}
+
+/* 公历日 -> 农历。超范围返回 {ok:false, reason:'out-of-range'}（C3 显式降级） */
+var _lunarCache = Object.create(null), _lunarCacheN = 0;
+function lunarCalc(y, m, d){
+  var key = y * 10000 + m * 100 + d, hit = _lunarCache[key];
+  if (hit !== undefined) return hit;
+  var out;
+  var di = solarDayIndex(y, m, d);
+  if (y < LUNAR_Y0 || y > LUNAR_Y1 || di < 0 || di > LUNAR_MAX_DI) {
+    out = { ok:false, reason:'out-of-range' };
+  } else {
+    var i = LUNAR_Y0, off = di, temp = 0;
+    for (; i <= LUNAR_Y1 && off > 0; i++) { temp = lunarYearDays(i); off -= temp; }
+    if (off < 0) { off += temp; i--; }
+    var year = i, leap = lunarLeapMonth(year), isLeap = false, j = 1;
+    for (; j < 13 && off > 0; j++) {
+      if (leap > 0 && j === leap + 1 && !isLeap) { --j; isLeap = true; temp = lunarLeapDays(year); }
+      else { temp = lunarMonthDays(year, j); }
+      if (isLeap && j === leap + 1) isLeap = false;
+      off -= temp;
+    }
+    if (off === 0 && leap > 0 && j === leap + 1) { if (isLeap) { isLeap = false; } else { isLeap = true; --j; } }
+    if (off < 0) { off += temp; --j; }
+    var month = j, day = off + 1;
+    out = {
+      ok:true, year:year, month:month, day:day, isLeap:isLeap,
+      daysInMonth: isLeap ? lunarLeapDays(year) : lunarMonthDays(year, month),
+      yearDays: lunarYearDays(year),
+      monthCn: lunarMonthCn(month, isLeap),
+      monthCnNum: lunarMonthCnNum(month, isLeap),
+      dayCn: lunarDayCn(day),
+      gzYear: ganzhiOfYear(year),
+      animal: animalOfYear(year)
+    };
+  }
+  if (_lunarCacheN > 5000) { _lunarCache = Object.create(null); _lunarCacheN = 0; }  // LRU 粗清（F2）
+  _lunarCache[key] = out; _lunarCacheN++;
+  return out;
+}
+function lunarCalcByTime(t){
+  var d = new Date(t);
+  return lunarCalc(d.getFullYear(), d.getMonth() + 1, d.getDate());
+}
+
+/* 构建期自检（C1 验收）：表长 201；闰月年份数 ≈ 201×(7/19) ≈ 74（19 年 7 闰）；闰正月/闰腊月告警
+   注：PRD 原文写"40–48（19 年 7 闰 ≈ 44）"是算错的 —— 44 只对应约 120 年，201 年应为 74。见 §一·六 R7。 */
+function lunarSelfCheck(){
+  var res = { len:LUNAR_INFO.length, leapYears:0, warn:[], ok:true }, y;
+  if (res.len !== 201) { res.ok = false; res.warn.push('表长应为 201，实际 ' + res.len); }
+  for (y = LUNAR_Y0; y <= LUNAR_Y1; y++) {
+    var lm = lunarLeapMonth(y);
+    if (lm > 0) {
+      res.leapYears++;
+      if (lm === 1)  res.warn.push(y + ' 闰正月');
+      if (lm === 12) res.warn.push(y + ' 闰腊月');
+      var ld = lunarLeapDays(y);
+      if (ld !== 29 && ld !== 30) { res.ok = false; res.warn.push(y + ' 闰月天数非法 ' + ld); }
+    }
+    var yd = lunarYearDays(y);
+    if (yd !== 353 && yd !== 354 && yd !== 355 && yd !== 383 && yd !== 384 && yd !== 385) {
+      res.ok = false; res.warn.push(y + ' 年长非法 ' + yd);
+    }
+  }
+  var expectLeap = Math.round(201 * 7 / 19);   // = 74
+  if (Math.abs(res.leapYears - expectLeap) > 6) {
+    res.ok = false;
+    res.warn.push('闰月年份数 ' + res.leapYears + ' 偏离 ' + expectLeap + ' ±6，数据疑似错误');
+  }
+  return res;
+}
+/* === LUNAR-END === */
+
+/* ============ ③ TIME ============ */
+
+var frozen = false, frozenAt = 0;
+var timeOffset = 0;                 // V1.1 时间旅行预留（决策 4）
+function nowTime(){ return (frozen ? frozenAt : Date.now()) + timeOffset; }   // 唯一时间源（D1）
+
+/* === WALL-BEGIN === */
+/* 天时墙体模块（单位引擎 + 砖面文本）。与 LUNAR 块拼在一起即可在 Node 下测试：
+   test_lunar.js 依次抽取 LUNAR 与 WALL 两段，拼成同一作用域后断言。
+   依赖：LUNAR 块的 lunarCalc/findPos/solarDayIndex/dayIndexToMs/LM_START/LY_START */
+
+var FIXED_MS = { sec:1000, min:60000, hour:3600000 };
+
+/* 单位引擎：posOf(t) = 当前单位序号；startOf(pos) = 该单位起始时刻；**N = 该单位的格数**。
+   变长单位（农历月 / 农历年）按 PRD R3「序号 + 格内进度」映射，保证砖间无空隙无重叠。
+
+   ★ **N 由引擎自带**（2026-09-13）：可以是数字，也可以是 `function(t)`（变长单位用）。
+     以前 ringState() 里按 unit 名硬编码 N ⟹ 新增一个单位要改两处、极易漏；
+     现在**引擎声明自己的格数**，新增环只要在 makeEngine 里多写一个分支即可。
+
+   ⚠ 分支顺序是硬约束（曾因此出 bug）：
+     公历月/年引擎与农历月/年引擎必须分开，且农历分支必须排在前面。
+     若先写 `if (unit === 'month')` 而不判 cal，农历层会被公历引擎截胡 ——
+     表现为砖面整体滞后一个周期（例：2026 农历年砖显示成乙巳年而非丙午年，
+     因为 2026-01-01 还没到春节，查出来仍是上一个农历年）。 */
+function makeEngine(cal, unit){
+  if (cal === 'custom') {                    // 用户自建字段：定义 → 引擎（见 USER_FIELDS）
+    var cd = customDefById(unit);
+    if (cd) return makeCustomEngine(cd);
+  }
+  if (FIXED_MS[unit]) {                     // 秒/分/时：两历法完全一致，无需区分
+    var ms = FIXED_MS[unit];
+    return { N:(unit === 'hour' ? 24 : 60),
+             posOf:function(t){ return Math.floor(t / ms); }, startOf:function(p){ return p * ms; } };
+  }
+  if (cal === 'lunar' && unit === 'month') { // 农历月：按农历月步进（含闰月）
+    return {
+      N:12,
+      posOf:function(t){ var d = new Date(t); return findPos(LM_START, solarDayIndex(d.getFullYear(), d.getMonth() + 1, d.getDate())); },
+      startOf:function(p){ return dayIndexToMs(LM_START[p]); }
+    };
+  }
+  if (cal === 'lunar' && unit === 'year') {  // 农历年：按春节步进
+    return {
+      N:12,
+      posOf:function(t){ var d = new Date(t); return findPos(LY_START, solarDayIndex(d.getFullYear(), d.getMonth() + 1, d.getDate())); },
+      startOf:function(p){ return dayIndexToMs(LY_START[p]); }
+    };
+  }
+  /* 天干 / 地支（2026-09-16）：**与农历年同一个引擎**（春节步进、一年一格），
+     唯一差别是格数（天干 10 / 地支 12）与刻度名（cellText 里另给）——
+     于是「干支年」那一环被**拆成两环**，各按自己的周期独立循环。 */
+  if (cal === 'lunar' && (unit === 'gan' || unit === 'zhi')) {
+    return {
+      N:(unit === 'gan' ? 10 : 12),
+      posOf:function(t){ var d = new Date(t); return findPos(LY_START, solarDayIndex(d.getFullYear(), d.getMonth() + 1, d.getDate())); },
+      startOf:function(p){ return dayIndexToMs(LY_START[p]); }
+    };
+  }
+  if (unit === 'shichen') {                  // 时辰：12 格 × 2 小时；**子时 = 23:00–01:00 跨午夜**
+    return {
+      N:12,
+      posOf:function(t){
+        var d = new Date(t);
+        var di = solarDayIndex(d.getFullYear(), d.getMonth() + 1, d.getDate());
+        /* 23 点属于**次日**的子时 ⟹ 日序号 +1，格号才是连续的（否则子时会被午夜切成两个 1 小时格） */
+        return (di + (d.getHours() >= 23 ? 1 : 0)) * 12 + shichenIndexOfHour(d.getHours());
+      },
+      startOf:function(p){
+        var di = Math.floor(p / 12), k = p - di * 12;
+        var ymd = dayIndexToYmd(di - 1);     // 第 0 格（子）落在**前一日**的 23:00
+        return new Date(ymd.y, ymd.m - 1, ymd.d, 23 + 2 * k, 0, 0, 0).getTime();   // 时数 ≥24 自动进位
+      }
+    };
+  }
+  if (unit === 'day') {                      // 日：公历日与农历日是同一天，共用引擎
+    return {
+      /* 日环格数 = **当月天数**（28/29/30/31），变长 ⟹ N 给成函数。
+         刻意不调 engOf('gregorian','month')：WALL 块可被单独抽到 Node 下测试，那里没有 engOf。 */
+      N:function(t){
+        var d = new Date(t), p = d.getFullYear() * 12 + d.getMonth();
+        var aa = new Date(Math.floor(p / 12), p % 12, 1).getTime();
+        var bb = new Date(Math.floor((p + 1) / 12), (p + 1) % 12, 1).getTime();
+        return Math.max(1, Math.round((bb - aa) / 86400000));
+      },
+      posOf:function(t){ var d = new Date(t); return solarDayIndex(d.getFullYear(), d.getMonth() + 1, d.getDate()); },
+      startOf:function(p){ return dayIndexToMs(p); }
+    };
+  }
+  if (unit === 'week') {                     // 周与天对齐：按**天**步进（决策 11），与 day 层完全同步
+    return {
+      /* ★ N = 12（2026-09-15）：周环一格 = 一天 ⟹ 一圈 12 格 = **连续 12 天的星期**。
+         原为 7 格（正好一周），但 7 格铺满一圈后每格弧长过大、环显得松散；
+         改成 12 格后，以「此刻」为界正好 **6 格已过（暗） + 6 格未到（亮）**，
+         内容依旧是星期（星期日→六循环），只是多铺了几天，环面不再空。 */
+      N:12,
+      posOf:function(t){ var d = new Date(t); return solarDayIndex(d.getFullYear(), d.getMonth() + 1, d.getDate()); },
+      startOf:function(p){ return dayIndexToMs(p); }
+    };
+  }
+  if (unit === 'month') {                    // 公历月
+    return {
+      N:12,
+      posOf:function(t){ var d = new Date(t); return d.getFullYear() * 12 + d.getMonth(); },
+      startOf:function(p){ return new Date(Math.floor(p / 12), p % 12, 1).getTime(); }
+    };
+  }
+  if (unit === 'year') {                     // 公历年
+    return {
+      N:12,
+      posOf:function(t){ return new Date(t).getFullYear(); },
+      startOf:function(p){ return new Date(p, 0, 1).getTime(); }
+    };
+  }
+  throw new Error('unknown unit ' + cal + ':' + unit);
+}
+
+var CN_MONTH = ['一','二','三','四','五','六','七','八','九','十','十一','十二'];
+var WEEK_CN = ['星期日','星期一','星期二','星期三','星期四','星期五','星期六'];   // getDay(): 0=星期日 → 6=星期六
+function pad2(n){ return n < 10 ? '0' + n : '' + n; }
+
+// 注：ISO 周序号（isoWeekOf）已随决策 11 移除 —— 周层改为按天步进、砖面显示星期。
+
+/* 单元格文本生成器（B1 铁律）：只接收一个历法，函数体内拿不到第二个历法的值。
+   tNow = 该单元格（砖 / 刻度）自身的起始时刻。
+   ★ 2026-09-13：**砖面（墙）与刻度（环）合一** —— 以前 brickText / ringCellText 各写一遍
+     switch，新增一个单位要改两处、极易漏改 ⟹ 合并为这一个函数，新增单位只改这里。 */
+function cellText(calendar, unit, tNow){
+  var d = new Date(tNow);
+  var y = d.getFullYear(), m = d.getMonth() + 1, dd = d.getDate(),
+      h = d.getHours(), mi = d.getMinutes(), s = d.getSeconds();
+  if (calendar === 'custom') return customCellText(unit, tNow);   // 用户自建字段
+  /* 时辰：单位**自身**的文字 = 时辰名（子丑寅卯…）；「归经」是绑在时辰上的**自定义字段**，另给一套名 */
+  if (unit === 'shichen') return SHICHEN[shichenIndexOfHour(h)];
+  if (calendar === 'lunar') {
+    var L = lunarCalc(y, m, dd);
+    if (!L.ok) return '·';                                  // C3 显式降级占位
+    switch (unit) {
+      case 'sec':   return pad2(s);
+      case 'min':   return pad2(mi);
+      case 'hour':  return shichenOfHour(h);
+
+      case 'day':   return L.dayCn;
+      case 'month': return L.monthCnNum;      // 决策 6：大写数字，如 柒月 / 闰柒月
+      case 'year':  return L.gzYear + '年';
+      /* 天干 / 地支（2026-09-16）：与「农历年」同一时刻刻度，只取干支的**一个字**
+         （干支年 = 天干 + 地支，如 丙午 ⟹ 天干环「丙」、地支环「午」） */
+      case 'gan':   return ganzhiOfYear(L.year).charAt(0);
+      case 'zhi':   return ganzhiOfYear(L.year).charAt(1);
+    }
+    return '';
+  }
+  switch (unit) {
+    case 'sec':   return pad2(s);
+    case 'min':   return pad2(mi);
+    case 'hour':  return h + '时';
+    case 'day':   return '' + dd;
+    case 'week':  return WEEK_CN[d.getDay()];   // 星期日…星期六（周日起）
+    case 'month': return CN_MONTH[m - 1] + '月';
+    case 'year':  return '' + y;
+  }
+  return '';
+}
+/* 砖面文本（墙用）= cellText。签名刻意保留：`test_lunar.js` 会抽取 WALL 块并调用 brickText。 */
+function brickText(calendar, unit, tNow){ return cellText(calendar, unit, tNow); }
+
+var UNIT_CN = { sec:'秒', min:'分', hour:'时', shichen:'时辰', day:'日', week:'周', month:'月', year:'年',
+                gan:'天干', zhi:'地支' };     // 2026-09-16：农历年拆出的两环
+var _textCache = Object.create(null), _textCacheN = 0;
+function brickTextCached(li, pos, startMs){
+  var key = li + ':' + pos, v = _textCache[key];
+  if (v !== undefined) return v;
+  var L = LAYERS[li];
+  v = brickText(L.cal, L.unit, startMs);
+  if (_textCacheN > 20000) { _textCache = Object.create(null); _textCacheN = 0; }
+  _textCache[key] = v; _textCacheN++;
+  return v;
+}
+/* === WALL-END === */
+
+/* 给每层挂上引擎（依赖上面的 LAYERS，故放在块外） */
+LAYERS.forEach(function(L){ L.engine = makeEngine(L.cal, L.unit); });
+
+/* 决策 10：① 顺逆 = 所有视图所有刻度的滑动方向  ② 已过 / 未来的配色反置 */
+var spinDir = 1;         //  1 = 顺（默认，过去在左/上）   −1 = 逆
+var INVERT_ZONE = true;  //  true = 已过时间画成半透明、未来时间画成实心（反置）
+function isSolidZone(statePast){ return (statePast !== INVERT_ZONE); }   // 该区是否用「实心」样式
+/* 刻度文字色 = **实心格 TH.text / 已过格 TH.textFut**。
+   2026-09-22：原先的 `cellTextColor()`（支持「红字环 / 金底黑字」两种按环改字色）随
+   青铜罗盘主题一并移除 ⟹ 两处调用点（墙 pass3、表盘刻度）已直接写回 `TH.text`。
+   将来若再加需要「按环改字色」的主题，把这个函数与那两处调用一起加回来即可。 */
+
+/* ============ ⑤ LAYOUT ============ */
+
+var cv = document.getElementById('wall'), ctx = cv.getContext('2d');
+var W = 0, H = 0, DPR = 1, S = 1, centerX = 0;
+var bgImg = null, sepGrad = null, brickImg = Object.create(null);
+var themeName = 'light', TH = THEMES.light;
+
+function clamp(v, a, b){ return v < a ? a : (v > b ? b : v); }
+/* 果冻回弹：0 → 1，中途冲过 1 再收回（决策 6）。
+   过冲量 OS = 4·c1³ / (27·(c1+1)²)  —— 想再调幅度就改 BACK_C1：
+     c1 = 1.70158 → OS = 10.0%  一格（初版，程乾判定过大）
+     c1 = 1.165   → OS =  5.0%  一格（第 1 次减半）
+     c1 = 0.825   → OS =  2.5%  一格（现用，再减半）
+     c1 = 0.62    → OS =  1.5%  一格 */
+var BACK_C1 = 0.825;
+var SLIDE_DUR = 420;
+function easeOutBack(x){
+  if (x <= 0) return 0;
+  if (x >= 1) return 1;
+  var c3 = BACK_C1 + 1, u = x - 1;
+  return 1 + c3 * u * u * u + BACK_C1 * u * u;
+}
+function computeLayout(){
+  S = clamp(Math.min((H - WALL_TOP - WALL_BOTTOM) / WALL_TOTAL_H, (W - 160) / 308), 0.55, 1.6);
+  centerX = W / 2;
+  var wallH = WALL_TOTAL_H * S;
+  var y = WALL_TOP + Math.max(0, (H - WALL_TOP - WALL_BOTTOM - wallH) / 2);
+  for (var i = 0; i < LAYERS.length; i++) {
+    var L = LAYERS[i], next = LAYERS[i + 1];
+    L.y = y + L.h * S / 2;
+    // 同一单位内贴紧（6），跨单位拉开（24）—— 决策 5
+    y += L.h * S + (next ? (next.unit !== L.unit ? CROSS_UNIT_GAP : IN_UNIT_GAP) : 0) * S;
+  }
+  /* 错缝（E1）—— 由「步进相位天然错开」实现，不做整行平移：
+     证明：A1① 要求此刻砖中心恒 = centerX（误差 ≤1px）；若给整行加水平偏移 stagger，
+     此刻砖必被一起推离中心，与决策 3「12 个亮点连成竖线」直接冲突。
+     故 stagger 恒为 0，错缝交给各层不同的 step（70/94/122/154/196/246）：
+     · 相邻层 step 不同 → 竖缝集合不同，屏内（±1000px）首个重合点均 > 2000px，不可见
+     · 12 层共 6 种不同 step → 6 种不同相位（E1 验收② 要求 ≥6） */
+  for (var j = 0; j < LAYERS.length; j++) LAYERS[j].stagger = 0;
+}
+
+function roundRect(g, x, y, w, h, r){
+  g.beginPath();
+  g.moveTo(x + r, y);
+  g.lineTo(x + w - r, y); g.quadraticCurveTo(x + w, y, x + w, y + r);
+  g.lineTo(x + w, y + h - r); g.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  g.lineTo(x + r, y + h); g.quadraticCurveTo(x, y + h, x, y + h - r);
+  g.lineTo(x, y + r); g.quadraticCurveTo(x, y, x + r, y);
+  g.closePath();
+}
+
+/* 背景：离屏缓存的彩色光斑（Canvas 无 backdrop-filter，用半透明砖透出光斑模拟毛玻璃） */
+function buildBackground(){
+  var c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(W * DPR)); c.height = Math.max(1, Math.round(H * DPR));
+  var g = c.getContext('2d');
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  var lg = g.createLinearGradient(0, 0, W * 0.35, H);
+  lg.addColorStop(0, TH.bgTop); lg.addColorStop(1, TH.bgBot);
+  g.fillStyle = lg; g.fillRect(0, 0, W, H);
+  var R = Math.max(W, H);
+  for (var i = 0; i < TH.blobs.length; i++) {
+    var b = TH.blobs[i], cx = b.x * W, cy = b.y * H, r = b.r * R;
+    var rg = g.createRadialGradient(cx, cy, 0, cx, cy, r);
+    rg.addColorStop(0, b.c); rg.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = rg; g.fillRect(0, 0, W, H);
+  }
+  bgImg = c;
+  var sg = g.createLinearGradient(WALL_TOP, 0, W - WALL_TOP, 0);
+  sg.addColorStop(0, 'rgba(127,127,127,0)');
+  sg.addColorStop(0.5, TH.brickBorder);
+  sg.addColorStop(1, 'rgba(127,127,127,0)');
+  sepGrad = sg;
+  // 注：中心线已按决策 6 取消绘制，故不再构建 lineGrad
+}
+
+/* 离屏砖缓存：2 主题 × 12 层 × (4 变体 + 1 未来) = 120 张 */
+function hash2(a, b){
+  var x = ((a * 73856093) ^ (b * 19349663)) >>> 0;
+  x = (x ^ (x >>> 13)) >>> 0;
+  return x;
+}
+/* noBorder（2026-09-23）：已过时间（暗色砖）取消描边 —— 淡砖只留面色与纹理，不再勾边 */
+function makeBrickImg(L, variant, isFuture, noBorder){
+  var w = Math.max(2, Math.round(L.w * S)), h = Math.max(2, Math.round(L.h * S));
+  var pad = 3;
+  var c = document.createElement('canvas');
+  c.width = Math.ceil((w + pad * 2) * DPR); c.height = Math.ceil((h + pad * 2) * DPR);
+  var g = c.getContext('2d');
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  var x = pad, y = pad, r = Math.min(4, h / 4);
+  roundRect(g, x, y, w, h, r);
+  var lg = g.createLinearGradient(0, y, 0, y + h);
+  lg.addColorStop(0, isFuture ? TH.futTop : TH.brickTop);
+  lg.addColorStop(1, isFuture ? TH.futBot : TH.brickBot);
+  g.fillStyle = lg; g.fill();
+  if (!isFuture) {
+    var stripes = variant === 0 ? 0 : (variant % 3) + 1;
+    g.save(); roundRect(g, x, y, w, h, r); g.clip();
+    for (var i = 0; i < stripes; i++) {
+      var sx = x + w * (0.16 + 0.28 * i + variant * 0.05);
+      g.fillStyle = TH.sheen;
+      g.beginPath();
+      g.moveTo(sx, y); g.lineTo(sx + h * 0.6, y);
+      g.lineTo(sx + h * 0.6 - w * 0.10, y + h); g.lineTo(sx - w * 0.10, y + h);
+      g.closePath(); g.fill();
+    }
+    g.restore();
+  }
+  if (!noBorder) {
+    g.strokeStyle = isFuture ? TH.futBorder : TH.brickBorder;
+    g.lineWidth = 1;
+    if (isFuture) g.setLineDash([3, 3]);
+    roundRect(g, x + 0.5, y + 0.5, w - 1, h - 1, r); g.stroke();
+    g.setLineDash([]);
+  }
+  g.fillStyle = TH.brickHi; g.fillRect(x + r, y, w - 2 * r, 1);
+  g.fillStyle = TH.brickLo; g.fillRect(x + r, y + h - 1, w - 2 * r, 1);
+  c._pad = pad; c._w = w; c._h = h;
+  return c;
+}
+function buildBrickCache(){
+  brickImg = Object.create(null);
+  for (var li = 0; li < LAYERS.length; li++) {
+    var L = LAYERS[li];
+    for (var v = 0; v < 4; v++) brickImg[themeName + ':' + li + ':p' + v] = makeBrickImg(L, v, false);
+    brickImg[themeName + ':' + li + ':f'] = makeBrickImg(L, 0, true);
+    brickImg[themeName + ':' + li + ':n'] = makeBrickImg(L, 0, true, true);   // n = 已过（暗色）无描边
+  }
+}
+
+function resize(){
+  W = window.innerWidth; H = window.innerHeight;
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  computeLayout(); buildBackground(); buildBrickCache();
+}
+
+/* ============ ⑥ RENDER ============ */
+
+var visBuf = [], visN = 0;                 // 可见砖暂存（复用，避免每帧 GC）
+
+/* 背景：优先用户自定义图片（cover 裁剪 + 主题遮罩），否则用离屏渐变光斑。
+   注：自定义 URL 是用户主动行为，不属于 F1「零外部请求」的默认约束。
+   图片未设 crossOrigin —— 只 drawImage 不 getImageData，不影响绘制；
+   若将来要做「导出 PNG」（F5），需要改为 crossOrigin + 允许跨域的图源。 */
+var bgUser = null, bgUserUrl = '';
+function drawBg(){
+  if (bgUser && bgUser.complete && bgUser.naturalWidth > 0) {
+    var ir = bgUser.naturalWidth / bgUser.naturalHeight, wr = W / H, dw, dh;
+    if (ir > wr) { dh = H; dw = H * ir; } else { dw = W; dh = W / ir; }
+    ctx.drawImage(bgUser, (W - dw) / 2, (H - dh) / 2, dw, dh);
+    ctx.fillStyle = TH.bgVeil;
+    ctx.fillRect(0, 0, W, H);
+  } else if (bgImg) {
+    ctx.drawImage(bgImg, 0, 0, W, H);
+  }
+}
+/* 两种背景都是「铺满全屏且不透明」的，所以每帧的 clearRect 是重复劳动（白跑一次全屏填充）：
+   只在真的没有背景图时才清屏。 */
+function paintBg(){
+  if (!bgImg && !bgUser) ctx.clearRect(0, 0, W, H);
+  drawBg();
+}
+function drawWall(tNow, ts){
+  ts = ts || 0;
+  paintBg();
+
+  /* 组间分隔线：先于砖绘制 → 只出现在缝隙里，永不遮挡砖面文字。
+     注：全高「中心线」已按决策 6 取消 —— "此刻"改由 10 层 accent 高亮砖表达 */
+  if (sepGrad) {
+    for (var si = 0; si < LAYERS.length - 1; si++) {
+      if (LAYERS[si].unit === LAYERS[si + 1].unit) continue;   // 只在单位组之间画分隔线
+      var ly = (LAYERS[si].y + LAYERS[si].h * S / 2 + LAYERS[si + 1].y - LAYERS[si + 1].h * S / 2) / 2;
+      ctx.fillStyle = sepGrad;
+      ctx.fillRect(WALL_TOP, ly, W - WALL_TOP * 2, 1);
+    }
+  }
+
+  /* ---- pass 1：砖体（离屏 drawImage，无渐变、无 shadowBlur）---- */
+  var brickCount = 0;
+  visN = 0;
+  for (var li = 0; li < LAYERS.length; li++) {
+    var L = LAYERS[li];
+    /* ⚠ 引擎只在模块加载时挂过一轮（见 line ~750）；**后加的层**（自定义字段）没有 ⟹
+       在这里懒挂一次。不能放进 buildLayers()：它在 FIXED_MS 赋值之前就会跑到。 */
+    if (!L.engine) L.engine = makeEngine(L.cal, L.unit);
+    var stepS = (L.w + L.gapX) * S, wS = L.w * S, hS = L.h * S;
+    var eng = L.engine, posNow = eng.posOf(tNow);
+
+    /* 落位动画（决策 6）：整行从右侧一格**水平滑入** + easeOutBack 果冻回弹。
+       新砖 tick 前就停在右邻格（同一位置）→ 滑入完全连续，不需要淡入或上下跳动。
+       静止时 off = 0，此刻砖精确回到 centerX（A1① / R11） */
+    if (L._pos === undefined) { L._pos = posNow; L._t0 = -1e9; }
+    else if (posNow !== L._pos) { L._pos = posNow; L._t0 = ts; }
+    var q = clamp((ts - L._t0) / SLIDE_DUR, 0, 1);
+    var off = (1 - easeOutBack(q)) * stepS;
+
+    // 顺逆：dir = −1 时左右互换，可见区间随之镜像
+    var loA = -60 - wS / 2 - centerX, hiB = W + 60 + wS / 2 - centerX, tmp;
+    if (spinDir < 0) { tmp = -hiB; hiB = -loA; loA = tmp; }
+    var kMin = Math.ceil((loA - off) / stepS);
+    var kMax = Math.floor((hiB - off) / stepS);
+    if (kMax - kMin > 400) { kMin = -100; kMax = 100; }        // 保险丝
+
+    for (var k = kMin; k <= kMax; k++) {
+      var pos = posNow + k;
+      var startMs = eng.startOf(pos), endMs = eng.startOf(pos + 1);
+      var cx = centerX + spinDir * (k * stepS + off);          // 静止时 off=0 → 此刻砖中心 = centerX
+      var x0 = cx - wS / 2, y0 = L.y - hS / 2;
+      var state = (endMs <= tNow) ? 'past' : (startMs > tNow ? 'future' : 'now');
+      var solid = isSolidZone(state === 'past');               // 决策 10：配色可反置
+      /* 2026-09-23：已过时间（暗色）用 'n' 图 —— 同款淡砖，但**取消描边**。
+         仅在「已过 = 淡砖」时启用；若配色反置（已过 = 实心），仍走 'p' 保持勾边。 */
+      var key = themeName + ':' + li + ':' + ((state === 'past' && !solid)
+        ? 'n'
+        : (solid
+          ? 'p' + (hash2(li + 1, pos + 1000) % 4)              // 纹理由 (层, 砖序号) 哈希决定，禁用 Math.random（E2）
+          : 'f'));
+      var img = brickImg[key];
+      if (!img) continue;
+
+      var a = (solid ? 1 : 0.52) * L.dim;
+      if (state === 'now' && q < 1) a = (0.52 + 0.48 * Math.min(1, q * 1.6)) * L.dim;  // 未砌 → 砌上
+      ctx.globalAlpha = a;
+      ctx.drawImage(img, x0 - img._pad, y0 - img._pad, img._w + img._pad * 2, img._h + img._pad * 2);
+      ctx.globalAlpha = 1;
+      brickCount++;
+
+      var v = visBuf[visN] || (visBuf[visN] = {});
+      v.li = li; v.k = k; v.pos = pos; v.cx = cx; v.x0 = x0; v.y0 = y0;
+      v.wS = wS; v.hS = hS; v.a = a; v.state = state; v.solid = solid; v.startMs = startMs;
+      visN++;
+    }
+  }
+
+  /* pass 2 已整体删除（决策 9：取消一切高亮）。
+     「此刻」不再靠 accent 描边/发光表达，只靠**位置**——此刻砖恒定在 centerX。
+     三区视觉分化（A3）仍保留，按决策 10 反置：已过 = 暗色淡砖（2026-09-23 起**取消描边**）、
+     未到 / 此刻 = 实心勾边。 */
+
+  /* ---- pass 3：砖面文字（画在 accent 之上，保证中心线不遮挡文字，E3）---- */
+  /* ---- 缝高亮：拖拽 / 悬停某条行间缝时，画一条横贯墙面的提示线 + 中央抓手 ---- */
+  if (seamHover >= 0 && seamHover < LAYERS.length - 1) drawSeamHint(seamHover);
+
+  for (var i3 = 0; i3 < visN; i3++) {
+    var t = visBuf[i3], L3 = LAYERS[t.li];
+    /* 字号随砖高自适应：砖被拖薄时自动缩小，避免文字溢出行高（默认高度下 = 原 fontSize） */
+    var fs3 = Math.min(L3.fontSize, L3.h * 0.62) * S;
+    if (fs3 < 7 || t.wS <= fs3 * 1.9) continue;
+    var txt = brickTextCached(t.li, t.pos, t.startMs);
+    if (!txt) continue;
+    ctx.globalAlpha = t.a;
+    ctx.fillStyle = t.solid ? TH.text : TH.textFut;
+    ctx.font = '500 ' + fs3.toFixed(1) + 'px -apple-system,"SF Pro Text","PingFang SC","Microsoft YaHei",sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(txt, t.cx, L3.y + 0.5);
+    ctx.globalAlpha = 1;
+  }
+
+  return brickCount;
+}
+// 注：中心指针（三角标 + 竖线）已按决策 9 永久移除，故不再需要 tri()
+
+var lastBrickCount = 0, frames = 0, fpsT0 = 0, fps = 60;
+function frame(ts){
+  /* 两种拖拽（砖高 / 环厚+中心圆）：pointermove 只记最新位置，真正重算放到这里，
+     每帧最多一次（否则高速拖动时每个 move 都重建 10 张离屏 canvas、或重铺全部环宽，GC 会抖）。 */
+  if (dragSeam && dragSeam.dirty) { dragSeam.dirty = false; applySeamDrag(dragSeam.y); }
+  if (dragRing && dragRing.dirty) { dragRing.dirty = false; applyRingDrag(dragRing.mx, dragRing.my); }
+  if (snapAnim) {                                     // 磁性吸附动画（圆心贴边）
+    var q = clamp((ts - snapAnim.t0) / SNAP_DUR, 0, 1);
+    var e = 1 - Math.pow(1 - q, 3);                   // easeOutCubic
+    DIAL.cx = snapAnim.x0 + (snapAnim.x1 - snapAnim.x0) * e;
+    DIAL.cy = snapAnim.y0 + (snapAnim.y1 - snapAnim.y0) * e;
+    if (q >= 1) { snapAnim = null; commitCenter(); }
+  }
+  /* 「拨时刻」动画（搜索结果）：只在暂停态下推动 timeOffset（唯一时间源 D1），
+     ⟹ 轮盘 / 砖墙整体转过去；落位那一帧仍会触发果冻回弹，手感与正常走时一致 */
+  if (seekAnim) {
+    var sq = clamp((ts - seekAnim.t0) / seekAnim.dur, 0, 1);
+    var se = sq < 0.5 ? 4 * sq * sq * sq : 1 - Math.pow(-2 * sq + 2, 3) / 2;   // easeInOutCubic
+    timeOffset = seekAnim.from + (seekAnim.to - seekAnim.from) * se - frozenAt;
+    if (sq >= 1) { timeOffset = seekAnim.to - frozenAt; seekAnim = null; }
+  }
+  var tNow = nowTime();
+  if (viewMode === 'wall') lastBrickCount = drawWall(tNow, ts);
+  else { drawDial(tNow, ts); lastBrickCount = 0; }
+  frames++;
+  if (ts - fpsT0 >= 1000) { fps = frames * 1000 / (ts - fpsT0); frames = 0; fpsT0 = ts; }
+  /* 搜索框的「静默读数」：每 0.5s 对一次表（不打扰、不改任何状态） */
+  if (ts - _seekTick >= 500) { _seekTick = ts; updateSeekPlaceholder(); }
+  requestAnimationFrame(frame);
+}
+
+/* ============ ⑦ INTERACT ============ */
+
+var tip = document.getElementById('tip'), pauseEl = document.getElementById('pause');
+var hover = { x:-1, y:-1, on:false };
+
+function padHM(d){
+  return pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+}
+function fmtFull(d){
+  return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' +
+         pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
+}
+
+/* 由鼠标 x 反推 (layerIdx, pos) 整数二元组（D2：不引用渲染函数局部变量） */
+function hitTest(mx, my){
+  var tNow = nowTime();
+  for (var li = 0; li < LAYERS.length; li++) {
+    var L = LAYERS[li], hS = L.h * S;
+    if (Math.abs(my - L.y) > hS / 2 + 2) continue;
+    var stepS = (L.w + L.gapX) * S, wS = L.w * S;
+    var eng = L.engine, posNow = eng.posOf(tNow);
+    var off = (1 - easeOutBack(clamp((performance.now() - (L._t0 === undefined ? -1e9 : L._t0)) / SLIDE_DUR, 0, 1))) * stepS;
+    var kf = (spinDir * (mx - centerX) - off) / stepS;   // 由鼠标 x 反推整数砖序号（D2，含方向与滑动偏移）
+    var k = Math.round(kf);
+    if (Math.abs(kf - k) * stepS > wS / 2) continue;
+    var pos = posNow + k;
+    return { li:li, pos:pos, start:eng.startOf(pos), end:eng.startOf(pos + 1) };
+  }
+  return null;
+}
+
+function relTime(ms){
+  var s = Math.round(ms / 1000), ab = Math.abs(s), u, v;
+  if (ab < 60) { v = ab; u = '秒'; }
+  else if (ab < 3600) { v = Math.round(ab / 60); u = '分'; }
+  else if (ab < 86400) { v = Math.round(ab / 3600); u = '小时'; }
+  else { v = Math.round(ab / 86400); u = '天'; }
+  return s >= 0 ? v + u + '前' : v + u + '后';
+}
+
+/* 表盘悬浮：砖块太小降级成线环时，信息全部靠这里展示 */
+function updateDialTip(){
+  var tNow = nowTime();
+  var hit = dialHit(hover.x, hover.y, tNow);
+  if (!hit) { tip.className = ''; cv.style.cursor = 'default'; return; }
+  cv.style.cursor = 'pointer';
+  var sd = new Date(hit.start), ed = new Date(hit.end);
+  var lunar = lunarCalcByTime(hit.start);
+  var title = hit.sp.cn + (hit.sp.cal === 'gregorian' ? ' · 公历'
+                         : (hit.sp.cal === 'custom' ? ' · 自定义' : ' · 农历'));
+  var html = '<h4>' + title + '</h4>';
+  html += '<div class="r"><b>' + fmtFull(sd) + '</b></div>';
+  html += '<div class="r">　　至　' + fmtFull(ed) + '</div>';
+  /* ⚠ 这里原有一个 `if (isZ)`（生肖环分支），随 zodiac 死代码一起删掉了 `var isZ = …`，
+     分支却留着 ⟹ 每次悬停都 ReferenceError ⟹ **整个悬浮卡片画不出来**。
+     生肖环早已不存在，直接走农历那一条即可。 */
+  if (lunar.ok) {
+    html += '<hr><div class="r">农历 ' + lunar.gzYear + '年 · 生肖' + lunar.animal + '</div>';
+    html += '<div class="r">' + lunar.monthCn + lunar.dayCn + '</div>';
+  }
+  html += '<hr><div class="r">' +
+    (hit.end <= tNow ? '已过 ' + relTime(tNow - hit.end)
+      : (hit.start > tNow ? '还有 ' + relTime(hit.start - tNow) : '此刻')) + '</div>';
+  tip.innerHTML = html;
+  tip.className = 'on';
+  var tw = tip.offsetWidth, th = tip.offsetHeight;
+  var x = hover.x + 16, y = hover.y - 20;
+  if (x + tw > W - 8) x = hover.x - tw - 16;
+  if (y + th > H - 8) y = H - th - 8;
+  if (y < 8) y = 8;
+  tip.style.left = x + 'px'; tip.style.top = y + 'px';
+}
+
+function updateTip(){
+  if (!hover.on) { tip.className = ''; return; }
+  if (viewMode !== 'wall') { updateDialTip(); return; }
+  var hit = hitTest(hover.x, hover.y);
+  if (!hit) { tip.className = ''; cv.style.cursor = 'default'; return; }
+  cv.style.cursor = 'pointer';
+  var L = LAYERS[hit.li], tNow = nowTime();
+  var sd = new Date(hit.start), ed = new Date(hit.end);
+  var lunar = lunarCalcByTime(hit.start);
+  var html = '';
+  html += '<h4>' + (L.cal === 'gregorian' ? '公历' : (L.cal === 'custom' ? '自定义' : '农历')) + ' · ' +
+          (UNIT_CN[L.unit] || L.cn || '') +
+          '<i>' + (L.cal === 'gregorian' ? '主墙' : '副墙') + '</i></h4>';
+  html += '<div class="r"><b>' + fmtFull(sd) + '</b></div>';
+  html += '<div class="r">　　至　' + fmtFull(ed) + '</div>';
+  if (lunar.ok) {
+    html += '<hr><div class="r">农历 ' + lunar.gzYear + '年 · 生肖' + lunar.animal + '</div>';
+    html += '<div class="r">' + (L.cal === 'lunar' && L.unit === 'month'
+      ? lunar.monthCn : lunar.monthCn) + ' 初一 – ' + lunarDayCn(lunar.daysInMonth) + '</div>';
+  } else {
+    html += '<hr><div class="r">超出 1900–2100，农历未烧制</div>';
+  }
+  if (L.cal === 'lunar' && L.unit === 'hour') {
+    var si = shichenIndexOfHour(sd.getHours());
+    html += '<hr><div class="r">' + SHICHEN[si] + '时 · ' + pad2(si * 2 - 1) + ':00 – ' + pad2(si * 2 + 1) + ':00</div>';
+  }
+  html += '<hr><div class="r">' + (hit.end <= tNow ? '已过 ' + relTime(tNow - hit.end)
+        : (hit.start > tNow ? '还有 ' + relTime(hit.start - tNow) : '此刻正在砌')) + '</div>';
+
+  tip.innerHTML = html;
+  tip.className = 'on';
+  var tw = tip.offsetWidth, th = tip.offsetHeight;
+  var x = hover.x + 16, y = hover.y - 20;
+  if (x + tw > W - 8) x = hover.x - tw - 16;
+  if (y + th > H - 8) y = H - th - 8;
+  if (y < 8) y = 8;
+  tip.style.left = x + 'px'; tip.style.top = y + 'px';
+}
+
+/* ── 行间「缝」拖拽改砖高（决策 2：高度可调；宽固定、宽 > 高 恒成立）──
+   命中缝 → 光标 ns-resize + 缝高亮；拖动 → 缝上方整体 +d、下方整体 −d（总高守恒，
+   故缩放 S、墙位、其余不动）。
+   先由**紧贴缝的两行**此消彼长；某行触到硬限（MIN_LAYER_H / 宽>高上限）后，
+   剩余位移**溢出给同一单位组的相邻行**（如拖「农历时↔公历日」缝向上时，农历时压到
+   最矮后由「公历时」接力）—— 于是可以一直拖下去，直到该侧整个单位组也触限为止。
+   双击缝 → 该两侧单位组恢复默认高度。 */
+var dragSeam = null, seamHover = -1;
+function seamYOf(i){
+  var A = LAYERS[i], B = LAYERS[i + 1];
+  return (A.y + A.h * S / 2 + B.y - B.h * S / 2) / 2;   // 缝中心 = 上行底边与下行顶边的中点
+}
+function seamAt(my){
+  if (viewMode !== 'wall' || LAYERS.length < 2) return -1;
+  for (var i = 0; i < LAYERS.length - 1; i++) {
+    if (Math.abs(my - seamYOf(i)) <= SEAM_HIT_PX) return i;
+  }
+  return -1;
+}
+/* 某侧可参与「溢出」的行：自 start 沿 dir（−1 上 / +1 下）取同一单位组的连续行，就近优先 */
+function seamSideRows(start, dir){
+  var out = [], u = LAYERS[start].unit, k;
+  for (k = start; k >= 0 && k < LAYERS.length; k += dir) {
+    if (LAYERS[k].unit !== u) break;
+    out.push(k);
+  }
+  return out;
+}
+/* 这些行朝某方向的总余量（dir = +1 求可长高量 / −1 求可缩矮量） */
+function seamCap(list, dir){
+  var s = 0, k;
+  for (k = 0; k < list.length; k++) {
+    var L = LAYERS[list[k]];
+    s += dir > 0 ? (maxLayerH(L) - L.h) : (L.h - MIN_LAYER_H);
+  }
+  return s;
+}
+/* 按「就近优先」把 T 分摊给这些行（T > 0 长高 / T < 0 缩矮），触限即溢出给下一行 */
+function seamAddH(list, T){
+  var rem = T, k;
+  for (k = 0; k < list.length && rem !== 0; k++) {
+    var L = LAYERS[list[k]];
+    var take = clamp(rem, MIN_LAYER_H - L.h, maxLayerH(L) - L.h);
+    L.h += take; rem -= take;
+  }
+  return rem;
+}
+/* 只重建被改动的行的离屏砖缓存（S 不变，其余行无需重建） */
+function rebuildBrickOf(li){
+  for (var v = 0; v < 4; v++) brickImg[themeName + ':' + li + ':p' + v] = makeBrickImg(LAYERS[li], v, false);
+  brickImg[themeName + ':' + li + ':f'] = makeBrickImg(LAYERS[li], 0, true);
+}
+function applySeamDrag(clientY){
+  var ds = dragSeam, i = ds.i, h0 = ds.h0, k;
+  for (k = 0; k < LAYERS.length; k++) LAYERS[k].h = h0[k];  // 每帧从拖拽起点重算
+  var d = (clientY - ds.y0) / S;                            // 屏幕位移 → S = 1.0 基准位移
+  var above = seamSideRows(i, -1), below = seamSideRows(i + 1, 1);   // 缝两侧的单位组
+  /* 总高守恒：上侧整体 +d、下侧整体 −d；可拖范围由两侧「可长高 / 可缩矮」能力共同夹定 */
+  var hi = Math.min(seamCap(above,  1), seamCap(below, -1));
+  var lo = -Math.min(seamCap(above, -1), seamCap(below,  1));
+  d = clamp(d, lo, hi);
+  seamAddH(above,  d);                                      // 就近行先变，触限后溢出给同组相邻行
+  seamAddH(below, -d);
+  computeLayout();                                          // 总高不变 → S / 墙位不变
+  for (k = 0; k < LAYERS.length; k++) if (LAYERS[k].h !== h0[k]) rebuildBrickOf(k);
+}
+function resetSeam(i){
+  var list = seamSideRows(i, -1).concat(seamSideRows(i + 1, 1)), k;
+  for (k = 0; k < list.length; k++) {
+    var L = LAYERS[list[k]];
+    L.h = LAYER_H_DEFAULT[LAYER_CONFIG.indexOf(L)];
+  }
+  buildLayers(); computeLayout(); buildBrickCache(); saveCfg();
+}
+function drawSeamHint(i){
+  var b = seamYOf(i), x0 = WALL_TOP, x1 = W - WALL_TOP;
+  ctx.save();
+  ctx.strokeStyle = TH.accent; ctx.lineWidth = 1; ctx.globalAlpha = 0.9;
+  ctx.beginPath(); ctx.moveTo(x0, b); ctx.lineTo(x1, b); ctx.stroke();
+  var gx = (x0 + x1) / 2, gw = 36, gh = 9;               // 中央抓手（三点点状）
+  ctx.globalAlpha = 1; ctx.fillStyle = TH.accent;
+  roundRect(ctx, gx - gw / 2, b - gh / 2, gw, gh, gh / 2); ctx.fill();
+  ctx.fillStyle = TH.dark ? 'rgba(0,0,0,.82)' : 'rgba(255,255,255,.96)';   // 抓手上的三个点：深底主题用深色
+  for (var d = -1; d <= 1; d++) ctx.fillRect(gx + d * 6 - 1, b - 3, 2, 6);
+  ctx.restore();
+}
+/* ── 「环缝」径向拖拽改环厚（轮盘视图；与流视同一套守恒逻辑）──
+   **中心圆就是「最内的一环」**：它和其它环排成一列（由外向内：秒 … 农历年 → 圆），
+   每条缝的两侧各是一组「节」，一组变薄多少另一组就变厚多少（守恒）。
+   ⟹ 所有缝走**同一套规则**：就近那一节先变，触到硬限后余量溢出给同侧相邻的一节，
+   直到这一侧全部到极限才真正停住。「农历年 ↔ 圆」那条缝因此**不需要任何特殊分支**：
+   它的内侧只剩圆，于是拖它就是「环变厚、圆变小」/「环变薄、圆变大」，与其它缝完全同构。
+   硬约束（每节一个区间，只是参数不同）：
+     环：   [9px,  6 × 基准厚度]     ← **没有「宽 > 高」宽高比限制了**，只保留最低高度
+     圆：   [16px, 屏幕高度 × 2/3]
+   各节都到极限之后仍有多余位移：
+     · 向外拖（厚度往里流，终点是中心圆）⟹ 到极限即停、**绝不反弹**；
+     · 向内拖（厚度往外流）⟹ 流到最外环（秒）后继续往外交给最外缘那侧的无限环，
+       走与外缘手柄同一套外扩级联（秒继续变厚、整盘外缘随之外扩）⟹ 不会被秒卡死。
+   它都只改"各环厚度与整盘外缘"，与滚轮那种「所有东西等比放大缩小」是两回事。
+   **第 n 条缝 = 表盘最外缘**（最外环的外边界）：想象外侧无限空间里还有一个「巨量环」，
+   这条手柄就夹在「秒环」与「巨量环」之间 ⟹ 与其它内部环缝**完全同构**：
+   外侧 = 巨量环（无限、无上下限），内侧 = [秒环 … 中心圆] 由近及远逐节摊位移；
+   向外拖 = 内侧整列变厚（秒环先变，触限后余量顺次传给下一个单位，最后到中心圆），向内反之。
+   表盘外缘半径 R 因此随拖动变化，但这是**局部**调整（只从最外环起逐环传递），
+   与滚轮那种「所有环 + 灰缝 + 中心圆一起等比缩放」是两回事。
+   圆 = 铺完各环后剩下的半径（派生）⟹ 永远严丝合缝、不留白，也绝不会被反过来顶死。 */
+var dragRing = null, ringHover = -1;
+function curScales(specs){
+  var out = [], i, s;
+  for (i = 0; i < specs.length; i++) {
+    s = DIAL.scales[specs[i].cal + ':' + specs[i].unit];
+    out.push(isFinite(s) && s > 0 ? s : 1);
+  }
+  return out;
+}
+function setRingScale(j, s){
+  if (!DIAL.specs || !DIAL.specs[j]) return;
+  var sp = DIAL.specs[j];
+  DIAL.scales[sp.cal + ':' + sp.unit] = clamp(s, 0.02, 6);
+}
+function gapRadiusNorm(j){                                // 第 j 条「缝」的归一化半径
+  var b = DIAL.bands, n = DIAL.specs.length;
+  if (j >= n) return b[1][1];                             // j = n → 表盘最外缘（最外环的外边界）
+  return (j < n - 1) ? (b[j + 2][1] + b[j + 1][0]) / 2    // 环 j 与环 j+1 之间
+                     : (b[0][1] + b[n][0]) / 2;           // 最内环 与 中心圆 之间
+}
+function dialGapAt(mx, my){
+  if (viewMode === 'wall' || !DIAL.bands || !DIAL.specs || !DIAL.specs.length) return -1;
+  var dx = mx - DIAL.cx, dy = my - DIAL.cy;
+  var r = Math.sqrt(dx * dx + dy * dy);
+  var n = DIAL.specs.length;
+  var best = -1, bd = DIAL_GAP_HIT_PX;
+  /* j 取到 n：第 n 条「缝」= 表盘**最外缘**（最外环的外边界），
+     是专门用来缩放「最外环（秒外环）」厚度的手柄（向内变薄 / 向外变厚）。 */
+  for (var j = 0; j <= n; j++) {
+    var d = Math.abs(r - gapRadiusNorm(j) * DIAL.R);
+    if (d < bd) { bd = d; best = j; }
+  }
+  return best;
+}
+/* 表盘**之外**的空白（用于「双击复位整体缩放」，因为拖动缩放已移除） */
+function dialOutsideAt(mx, my){
+  if (viewMode === 'wall' || !DIAL.bands || !DIAL.specs || !DIAL.specs.length) return false;
+  var dx = mx - DIAL.cx, dy = my - DIAL.cy;
+  return Math.sqrt(dx * dx + dy * dy) > gapRadiusNorm(DIAL.specs.length) * DIAL.R;
+}
+/* ── 拖拽圆心（移动整个表盘） + 磁性吸附四边 ── */
+var dragCenter = null, snapAnim = null;
+var SNAP_DUR = 240;                 // 吸附动画时长（ms）
+/* 中心圆命中（按住它拖整个表盘）。
+   命中半径在中心圆本身之外再**内缩 4px**（直径 −8px）—— 把最外那 4px 让给「最内侧环缝」的手柄，
+   免得想拖环缝时误抓成「移动表盘」。 */
+var DIAL_CENTER_HIT_INSET = 4;
+function dialCenterAt(mx, my){
+  if (viewMode === 'wall' || !DIAL.R) return false;
+  var dx = mx - DIAL.cx, dy = my - DIAL.cy;
+  var r = Math.sqrt(dx * dx + dy * dy);
+  if (r > DIAL.R * 1.02) return false;
+  if (!DIAL.bands) {               // 兜底：命中先于首帧时现算
+    var specs = ringSpecs(viewMode), Ns = [], i;
+    for (i = 0; i < specs.length; i++) Ns.push(ringStateCached(specs[i], nowTime()).N);
+    DIAL.bands = dialBands(Ns, DIAL.R, curScales(specs));
+  }
+  return r <= Math.max(0, DIAL.R * DIAL.bands[0][1] + 2 - DIAL_CENTER_HIT_INSET);
+}
+/* 吸附目标：① 中心圆边缘超出屏幕时，吸到「越界最严重」的那条边（圆心贴边）；
+   ② 否则再看两条**页面中心线**（2026-09-25 新增）：圆心落在「垂直 / 水平中心线 ±(W/2)」这条
+   **宽 10px** 的带子里，就吸到该中心线上（两轴各判各的 ⟹ 可以只吸一条，也可以两轴同时吸、
+   落在屏幕正中）。都没命中就返回 null，停在自由位置。 */
+function dialSnapTarget(){
+  var cr = (DIAL.R > 0 && DIAL.bands) ? DIAL.R * DIAL.bands[0][1] : 0;  // 中心圆半径
+  var l = cr - DIAL.cx, r = DIAL.cx + cr - W, t = cr - DIAL.cy, b = DIAL.cy + cr - H;
+  var mx = Math.max(l, r, t, b);
+  /* ① 中心线：**与四边同一套规则、不用像素** ——
+       边缘的判据是「中心圆越过屏幕边」：cr − 到边的距离 > 0；
+       中心线的判据就是「中心圆盖住那条线」：cr − 到线的距离 > 0。
+     ⟹ 盘越大吸附范围越宽，与四边完全同构（原先那条 10px 像素带已删除）。
+     两轴各判各的：只盖住一条就吸一条，两条都盖住 = 吸到屏幕正中（十字交点）。
+     ⚠ **水平中线要去掉顶栏**：顶栏（含顶部安全区）占掉上面 WALL_TOP 一截，
+       剩下的可用区才是「页面」，所以中线 = WALL_TOP + (H − WALL_TOP) / 2 = (H + WALL_TOP) / 2，
+       而不是整页的 H/2 —— 直接用 H/2 会偏低，表盘看上去就没真正居中。 */
+  var cyMid = (H + WALL_TOP) / 2;                             // 去掉顶栏后的水平中线
+  var hitX = cr - Math.abs(DIAL.cx - W / 2) > 0;              // 圆盖住垂直中心线
+  var hitY = cr - Math.abs(DIAL.cy - cyMid) > 0;              // 圆盖住水平中心线
+  var tx = hitX ? W / 2 : DIAL.cx, ty = hitY ? cyMid : DIAL.cy;
+  /* ② 吸边（老规则）：中心圆出屏时吸到「越界最严重」的那条边；
+        已被中心线吸走的那一轴不再动它 ⟹ 例如贴着底边横拖，照样能吸到垂直中心线上。 */
+  if (mx > 0) {
+    if (mx === l)      { if (!hitX) tx = 0; }             // 左缘出屏 → 吸左
+    else if (mx === r) { if (!hitX) tx = W; }             // 右缘出屏 → 吸右
+    else if (mx === t) { if (!hitY) ty = 0; }             // 上缘出屏 → 吸上
+    else               { if (!hitY) ty = H; }             // 下缘出屏 → 吸下
+  }
+  tx = clamp(tx, 0, W); ty = clamp(ty, 0, H);
+  if (tx !== DIAL.cx || ty !== DIAL.cy) return { x:tx, y:ty };
+  return null;                                            // 什么都没吸到 → 停在自由位置
+}
+/* 注：中心十字线**不画任何提示**（2026-09-25）—— 与四边一致：吸四边时也没有辅助线，
+   全靠松手后的吸附动画自己说话，画面上不再凭空多出两条线。 */
+function startSnap(tx, ty){
+  snapAnim = { x0: DIAL.cx, y0: DIAL.cy, x1: tx, y1: ty, t0: performance.now() };
+}
+/* 把当前圆心落成持久化状态（比例）并写盘 */
+function commitCenter(){
+  DIAL.userNx = clamp(DIAL.cx / W, 0, 1);
+  DIAL.userNy = clamp(DIAL.cy / H, 0, 1);
+  saveCfg();
+}
+function startRingDrag(j, mx, my){
+  var b = DIAL.bands, n = DIAL.specs.length, i;
+  var dx = mx - DIAL.cx, dy = my - DIAL.cy, rr = Math.sqrt(dx * dx + dy * dy) || 1;
+  var g = { j:j, gx:mx, gy:my, ux:dx / rr, uy:dy / rr };  // u = 抓取点的径向单位向量
+  g.mx = mx; g.my = my; g.dirty = false;                  // 最新指针位置：帧循环里按它重算（每帧最多一次）
+  g.n = n; g.w0 = [];
+  /* 记下**每一节**的宽度（归一化，占表盘半径的比例）：
+     节 0..n−1 = 各环（由外向内），节 n = **中心圆**（最内的一环，它的宽度就是它的半径）。
+     中心圆与各环完全同级、一起参与守恒 —— 不再有「中心圆专属」的任何状态。
+     拖拽的上下限在 applyRingDrag 里按「外侧各节的最终宽度」实时算
+     （外半径一变，内侧各节的上限立刻变），不在拖拽起点冻结。 */
+  for (i = 0; i < n; i++) g.w0.push(Math.max(0, b[i + 1][1] - b[i + 1][0]));
+  g.w0.push(Math.max(0, b[0][1]));                    // 中心圆（最内一节）
+  /* ⚠ R0 = 拖拽**起始**的表盘半径，是 g.w0（归一化）换算成像素的**固定基准**。
+     外缘手柄每帧都会改 R，若拿「当帧的 R」去乘起始的归一化宽度，基准会随 R 一起漂，
+     拖出来的就是所有环按同比例跟着长 —— 视觉上正是「全局缩放」。 */
+  g.R0 = DIAL.R;
+  dragRing = g;
+}
+/* 一次径向拖拽 = 沿整条单位链**逐级传递**一段厚度。
+   **内缩 / 外扩 / 最外缘手柄共用这一套，只有一条规则**（内缩与外扩只是流向相反）：
+     1. 定流向：内缩（dz<0，往圆心拖）⟹ 厚度往**外**流，让位侧 = 内侧、接盘侧 = 外侧（走到秒为止）；
+                外扩（dz>0，往外拖）⟹ 厚度往**里**流，让位侧 = 外侧、接盘侧 = 内侧（走到中心圆为止）；
+                最外缘（j = n）⟹ 外侧是"无限环"，整列都在内侧，秒最先。
+     2. 让位侧由近及远：每节让到自己的下限（环 9px / 中心圆 16px）。
+     3. 接盘侧由近及远：每节吃到自己的上限，吃不下就交给下一节 —— 这就是"逐级传递"。
+     4. 仍有余量（某一侧到极限）⟹ 由链端之外的**无限环**继续吞吐，手柄才继续跟手：
+        · 往外拖：外侧已到 9px 下限 ⟹ 无限环**供料**，内侧接着变厚、整盘随之外扩 ⟹ 手柄继续外移；
+        · 往内拖：外侧（秒）已顶上限 ⟹ 无限环**吸收**，内侧继续变薄、厚度流出盘外
+          ⟹ 整盘向内缩、最外环外缘跟着往里收，秒保持最大厚度 ⟹ 手柄继续内移。
+        两侧都到极限 ⟹ **到极限即停、绝不反弹**（中心圆不会平白变大）。
+   参数：j 缝号（0..n−1 = 内部环缝，n = 最外缘）；dz 位移（px，正 = 往外拖）；
+        w0 拖拽起始各节归一化厚度（n+1 项，含中心圆）；R0 拖拽起始整盘半径。
+   ⚠ 基准一律用 R0，不碰当帧 R —— 否则基准随 R 漂，各环被同比例带着长（全局缩放）。 */
+function dialFlowDrag(j, dz, w0, R0){
+  var n = DIAL.Ns.length, px = [], i, m, k, id, rem, lo, give, take, sum = 0, A = [], B = [], donor, recip;
+  for (i = 0; i <= n; i++) px.push(w0[i] * R0);
+  if (j >= n) { for (i = 0; i <= n; i++) B.push(i); }        // 最外缘：整列都在内侧，秒最先
+  else {
+    for (i = j; i >= 0; i--) A.push(i);                      // 外侧：由缝往外，到秒
+    for (i = j + 1; i <= n; i++) B.push(i);                  // 内侧：由缝往里，到中心圆
+  }
+  donor = dz >= 0 ? A : B;
+  recip = dz >= 0 ? B : A;
+  /* 某一节此刻的上限（px）：环 = 6×基准厚度，且不得超过"它外侧用掉之后剩下的半径"；中心圆 = 屏高×2/3 */
+  var capOf = function(id){
+    var R2 = 0, a2 = 0;
+    for (m = 0; m <= n; m++) R2 += px[m];
+    R2 += DIAL_RING_GAP_PX * n;
+    if (id >= n) return dialCenterMaxPx();
+    for (m = 0; m < id; m++) a2 += px[m] + DIAL_RING_GAP_PX;
+    return Math.min(6 * dialAutoW(DIAL.Ns[id], 0) * R2, Math.max(0, R2 - a2));
+  };
+  rem = Math.abs(dz);
+  /* 两侧各有多少余量 —— **先算再传**，保证"让出多少就接下多少"（守恒）。
+     ⚠ 绝不能"让位侧先扣、再把剩下的 rem 给接盘侧"：那样接盘侧吃到的是 |dz|−X 而不是 X，
+        总厚度凭空少一截 ⟹ R 跟着缩 ⟹ 手柄（R − 外侧厚度）纹丝不动、中心圆却变大。
+     某一侧是"无限环"（列表为空）时容量视为无限。 */
+  var giveCap = donor.length ? 0 : Infinity, takeCap = recip.length ? 0 : Infinity, k2;
+  for (k2 = 0; k2 < donor.length; k2++) {
+    id = donor[k2];
+    giveCap += Math.max(0, px[id] - (id < n ? DIAL_MIN_RING_PX : DIAL_MIN_CENTER_PX));
+  }
+  for (k2 = 0; k2 < recip.length; k2++) takeCap += Math.max(0, capOf(recip[k2]) - px[recip[k2]]);
+  var T = Math.min(rem, giveCap, takeCap);                   // 这一段位移真正能传递的量
+  var left = T;
+  for (k = 0; k < donor.length && left > 1e-9; k++) {        // 让位侧：由近及远让到下限
+    id = donor[k];
+    lo = id < n ? DIAL_MIN_RING_PX : DIAL_MIN_CENTER_PX;
+    give = Math.min(left, Math.max(0, px[id] - lo));
+    px[id] -= give; left -= give;
+  }
+  left = T;
+  for (k = 0; k < recip.length && left > 1e-9; k++) {        // 接盘侧：由近及远吃下**同样的量**
+    id = recip[k];
+    take = Math.min(left, Math.max(0, capOf(id) - px[id]));
+    px[id] += take; left -= take;
+  }
+  /* 位移还有剩余（某一侧到极限）⟹ 由链端之外的**无限环**继续供料，手柄才继续跟手：
+       · 往外拖（放大）：让位侧（外侧）已到 9px 下限 ⟹ 无限环供料、接盘侧（内侧）接着变厚，
+         整盘半径随之外扩 ⟹ 手柄继续外移；
+       · 往内拖（内缩）：接盘侧（外侧）已顶上限 ⟹ 余量继续往外，交给最外环（秒）外侧的无限环。 */
+  rem -= T;
+  if (rem > 1e-9) {
+    if (dz >= 0) {
+      /* 外侧已到 9px 下限、手柄还在往外 ⟹ 盘外的**无限环供料**：接盘侧（内侧）接着变厚、
+         Σ 变大、R 随之外扩 ⟹ 手柄继续外移。 */
+      for (k = 0; k < recip.length && rem > 1e-9; k++) {
+        id = recip[k];
+        take = Math.min(rem, Math.max(0, capOf(id) - px[id]));
+        px[id] += take; rem -= take;
+      }
+    } else {
+      /* 外侧（秒）已顶上限、手柄还在往里 ⟹ 盘外的**无限环吸收**：让位侧（内侧）继续变薄，
+         厚度「流出盘外」⟹ Σ 变小、R 随之收缩 ⟹ 整盘向内缩、最外环的外缘跟着往里收，
+         秒保持最大厚度不动。**绝不是**反过来给秒加厚把整盘撑大。 */
+      for (k = 0; k < donor.length && rem > 1e-9; k++) {
+        id = donor[k];
+        lo = id < n ? DIAL_MIN_RING_PX : DIAL_MIN_CENTER_PX;
+        give = Math.min(rem, Math.max(0, px[id] - lo));
+        px[id] -= give; rem -= give;
+      }
+    }
+  }
+  for (i = 0; i <= n; i++) sum += px[i];
+  return { px: px, R: sum + DIAL_RING_GAP_PX * n };
+}
+function applyRingDrag(mx, my){
+  var g = dragRing; if (!g) return;
+  var n = g.n, i;                                  // n = 环数；节 0..n−1 = 各环，节 n = 中心圆
+  /* 内缩 / 外扩 / 最外缘**三条手势共用同一条代码路径** —— 详情见 dialFlowDrag：
+     都是"沿整条单位链逐级传递一段厚度"，只是流向与两端不同（最外缘那端是盘外的无限环）。 */
+  /* 基准一律用**拖拽起始半径 R0**（不是当帧的 R）—— 拖拽过程中 R 会变，
+     若基准跟着 R 漂，各环就会被同比例带着长 ⟹ 视觉上就是全局缩放。 */
+  var R0 = g.R0 || DIAL.R;
+  var dz = (mx - g.gx) * g.ux + (my - g.gy) * g.uy;      // 位移（px，直接用，不除当帧 R）
+  var fd = dialFlowDrag(g.j, dz, g.w0, R0);
+  for (i = 0; i < n; i++) setRingScale(i, (fd.px[i] / fd.R) / dialAutoW(DIAL.Ns[i], 0));
+  if (fd.R !== DIAL.R) {
+    DIAL.rimK = DIAL.RB > 0 ? fd.R / DIAL.RB - DIAL.zoom : 0;   // 存成"基准半径的几倍"，zoom 只留给滚轮
+    dialLayout();
+  }
+}
+function resetRingGap(j){
+  if (!DIAL.specs) return;
+  var n = DIAL.specs.length, i;
+  /* 中心圆是「最内的一环」、由各环宽度派生 ⟹ 把所有环恢复默认厚度，中心圆自动跟着回到基准
+     （逐节接力可改到任意一环，故一次「双击」把**所有环**都恢复默认厚度）。 */
+  for (i = 0; i < n; i++) DIAL.scales[DIAL.specs[i].cal + ':' + DIAL.specs[i].unit] = 1;
+  /* 双击**最外缘**：把外缘那一圈也一并归零（它与 zoom 无关，单独复位）。 */
+  if (j >= n) { DIAL.rimK = 0; DIAL._rimPx = 0; }
+  saveCfg();
+}
+/* 表盘**整体复位**（左上角「复位」按钮 / 首帧自愈都走这里）：
+   圆心位置、各环厚度、外缘独立半径、整体缩放 —— 四项全部回到默认。 */
+function resetDial(){
+  DIAL.scales = Object.create(null);      // 各环厚度 → 默认比例
+  DIAL.rimK = 0; DIAL._rimPx = 0;         // 外缘那一圈 → 归零
+  DIAL.zoom = 1;                          // 滚轮整体缩放 → 1
+  DIAL.userNx = null; DIAL.userNy = null; // 圆心 → 默认（贴下边、水平居中）
+  DIAL.healed = 1;
+  saveCfg();
+}
+document.getElementById('btnReset').addEventListener('click', resetDial);
+function drawDialGapHint(j){
+  var rr = gapRadiusNorm(j) * DIAL.R;                      // 该缝此刻的半径（随整体缩放实时移动）
+  ctx.save();
+  ctx.strokeStyle = TH.accent; ctx.lineWidth = 1; ctx.globalAlpha = 0.9;
+  ctx.beginPath(); ctx.arc(DIAL.cx, DIAL.cy, rr, 0, Math.PI * 2); ctx.stroke();
+  var o = dialOrient();                                    // 抓手跟随朝向（读取点方向）
+  var hx = DIAL.cx + Math.cos(o) * rr, hy = DIAL.cy + Math.sin(o) * rr, gw = 32, gh = 8;
+  ctx.globalAlpha = 1; ctx.fillStyle = TH.accent;
+  roundRect(ctx, hx - gw / 2, hy - gh / 2, gw, gh, gh / 2); ctx.fill();
+  ctx.fillStyle = TH.dark ? 'rgba(0,0,0,.82)' : 'rgba(255,255,255,.96)';   // 抓手上的三个点：深底主题用深色
+  for (var d = -1; d <= 1; d++) ctx.fillRect(hx + d * 6 - 1, hy - 3, 2, 6);
+  ctx.restore();
+}
+function beginDragCursor(){ cv.style.cursor = 'ns-resize'; document.body.style.cursor = 'ns-resize'; }
+function endDragCursor(){ cv.style.cursor = 'default'; document.body.style.cursor = ''; }
+
+cv.addEventListener('pointerdown', function(e){
+  if (e.button) return;                                  // 只响应主键/触摸（不拦截右键）
+  if (viewMode === 'wall') {
+    var si = seamAt(e.clientY);
+    if (si < 0) return;
+    dragSeam = { i:si, y0:e.clientY, y:e.clientY, h0:LAYERS.map(function(l){ return l.h; }), dirty:false };
+    seamHover = si;
+  } else {
+    if (dialCenterAt(e.clientX, e.clientY)) {           // 按住中心圆 → 拖整个表盘
+      dragCenter = { gx:e.clientX, gy:e.clientY, cx0:DIAL.cx, cy0:DIAL.cy };
+      snapAnim = null;
+      DIAL.orient = -Math.PI / 2;                        // 脱离吸附 → 读取点先回到朝上（12 点）
+      hover.on = false; tip.className = '';
+      cv.style.cursor = 'move'; document.body.style.cursor = 'move';
+      return;
+    }
+    var gj = dialGapAt(e.clientX, e.clientY);
+    if (gj < 0) return;
+    startRingDrag(gj, e.clientX, e.clientY);
+    ringHover = gj;
+  }
+  hover.on = false; tip.className = '';
+  beginDragCursor();
+});
+window.addEventListener('pointermove', function(e){
+  /* 两种拖拽都只记「最新位置 + 脏标记」，真正重算交给帧循环（每帧最多一次）：
+     高刷屏 / 高回报率鼠标每秒能来几百个 pointermove，逐事件重算纯属白烧 CPU 且制造 GC 抖动。 */
+  if (dragSeam) { dragSeam.y = e.clientY; dragSeam.dirty = true; return; }
+  if (dragCenter) { DIAL.cx = dragCenter.cx0 + (e.clientX - dragCenter.gx); DIAL.cy = dragCenter.cy0 + (e.clientY - dragCenter.gy); return; }
+  if (dragRing) { dragRing.mx = e.clientX; dragRing.my = e.clientY; dragRing.dirty = true; }
+});
+window.addEventListener('pointerup', function(){
+  if (dragCenter) {
+    dragCenter = null; endDragCursor();
+    var t = dialSnapTarget();
+    if (t) { DIAL.orient = orientForPos(t.x, t.y); startSnap(t.x, t.y); }   // 吸附：切换此刻读取点
+    else { DIAL.orient = -Math.PI / 2; commitCenter(); }                    // 未吸附：一刻回到朝上（12 点）
+    return;
+  }
+  if (dragRing) {
+    if (dragRing.dirty) applyRingDrag(dragRing.mx, dragRing.my);   // 兜住最后一次 move（可能还没轮到帧循环）
+    dragRing = null; ringHover = -1; endDragCursor(); flushCfg(); return;
+  }
+  if (!dragSeam) return;
+  dragSeam = null; seamHover = -1; endDragCursor();
+  computeLayout(); buildBrickCache(); flushCfg();        // 松手后按最终砖高重建一次（全量、保证清晰）
+});
+window.addEventListener('pointercancel', function(){
+  if (dragCenter) {
+    dragCenter = null; endDragCursor();
+    var t = dialSnapTarget();
+    if (t) { DIAL.orient = orientForPos(t.x, t.y); startSnap(t.x, t.y); }   // 吸附：切换此刻读取点
+    else { DIAL.orient = -Math.PI / 2; commitCenter(); }                    // 未吸附：一刻回到朝上（12 点）
+    return;
+  }
+  if (dragRing) {
+    if (dragRing.dirty) applyRingDrag(dragRing.mx, dragRing.my);
+    dragRing = null; ringHover = -1; endDragCursor(); flushCfg(); return;
+  }
+  if (!dragSeam) return;
+  dragSeam = null; seamHover = -1; endDragCursor();
+  computeLayout(); buildBrickCache(); flushCfg();
+});
+cv.addEventListener('dblclick', function(e){
+  if (viewMode === 'wall') { var si = seamAt(e.clientY); if (si >= 0) resetSeam(si); return; }
+  var gj = dialGapAt(e.clientX, e.clientY);
+  if (gj >= 0) { resetRingGap(gj); return; }
+  /* 表盘之外的空白处双击 = 整体缩放复位（滚轮缩放对应的「一键还原」入口） */
+  if (dialOutsideAt(e.clientX, e.clientY) && DIAL.zoom !== 1) { DIAL.zoom = 1; saveCfg(); }
+});
+
+cv.addEventListener('mousemove', function(e){
+  hover.x = e.clientX; hover.y = e.clientY; hover.on = true;
+  if (dragSeam || dragRing || dragCenter) return;        // 拖拽期间不弹悬停卡片
+  if (viewMode === 'wall') {
+    var si = seamAt(e.clientY);
+    if (si >= 0) { seamHover = si; cv.style.cursor = 'ns-resize'; tip.className = ''; return; }
+    if (seamHover >= 0) seamHover = -1;
+  } else {
+    if (dialCenterAt(e.clientX, e.clientY)) { cv.style.cursor = 'move'; tip.className = ''; return; }
+    var gj = dialGapAt(e.clientX, e.clientY);
+    if (gj >= 0) { ringHover = gj; cv.style.cursor = 'ns-resize'; tip.className = ''; return; }
+    if (ringHover >= 0) ringHover = -1;
+  }
+  updateTip();
+});
+cv.addEventListener('mouseleave', function(){
+  if (dragSeam || dragRing || dragCenter) return;
+  hover.on = false; seamHover = -1; ringHover = -1; tip.className = '';
+});
+/* 双指捏合 = 滚轮缩放（2026-09-16）：
+     · **触控板捏合** ⟹ 浏览器发的仍是 wheel，但带 `ctrlKey` 且 deltaY 比滚动小一个量级
+       ⟹ 同一个公式、把系数放大，手感才与滚轮一致
+     · **触摸屏捏合** ⟹ 自己跟两指距离：zoom ×= 新距离 / 起始距离
+   两路都收进这一个入口，与滚轮共用同一套上下限（dialZoomMin / Max）。 */
+var PINCH_WHEEL_K = 8;             // 捏合的 deltaY 约为滚动的 1/8
+function dialZoomTo(z){
+  var zz = clamp(z, dialZoomMin(), dialZoomMax());
+  if (zz !== DIAL.zoom) { DIAL.zoom = zz; saveCfgSoon(); }   // 一次手势几十个事件 → 合并写
+}
+function touchDist(t){
+  var dx = t[0].clientX - t[1].clientX, dy = t[0].clientY - t[1].clientY;
+  return Math.sqrt(dx * dx + dy * dy) || 1;
+}
+var _pinch = null;                 // {d:起始距离, z:起始 zoom}
+/* 表盘视图：滚轮 / 双指捏合都能整体缩放（外圈可拖出屏幕，中心圆不溢出屏幕） */
+cv.addEventListener('wheel', function(e){
+  if (dragRing) return;
+  if (viewMode === 'wall') return;                        // 流视保持页面默认滚动手感
+  e.preventDefault();
+  var k = 0.0015 * (e.ctrlKey ? PINCH_WHEEL_K : 1);       // ctrlKey = 触控板捏合
+  dialZoomTo(DIAL.zoom * Math.exp(-(e.deltaY || 0) * k));
+}, { passive:false });
+/* 决策 11：暂停固化到顶栏按钮，**取消全屏点击暂停**（点击画布不再改变时间状态） */
+function setFrozen(v){
+  /* 「拨时刻」途中被点暂停：先把此刻显示的时间固化成 offset 再切状态，
+     否则 frozenAt 一改、timeOffset 还指着旧基准 ⟹ 时间会凭空跳一段 */
+  if (seekAnim) { timeOffset = nowTime() - Date.now(); seekAnim = null; }
+  frozen = v;
+  if (frozen) frozenAt = Date.now();
+  pauseEl.className = frozen ? 'on' : '';
+  pauseEl.textContent = frozen ? '▶' : '⏸';
+  updateTip();
+}
+pauseEl.addEventListener('click', function(){ setFrozen(!frozen); });
+cv.addEventListener('touchstart', function(e){
+  /* 第二根手指落下 ⟹ 进入**捏合缩放**：放弃可能已开始的拖拽（两指 = 缩放，不是拖） */
+  if (e.touches.length === 2) {
+    if (viewMode !== 'wall') {
+      dragSeam = null; dragRing = null; dragCenter = null; endDragCursor();
+      _pinch = { d:touchDist(e.touches), z:DIAL.zoom };
+      e.preventDefault();
+    } else _pinch = null;
+    return;
+  }
+  _pinch = null;
+  if (dragSeam || dragRing || dragCenter) return;         // 正在拖拽时不弹卡片
+  var t = e.touches[0];
+  hover.x = t.clientX; hover.y = t.clientY; hover.on = true; updateTip();
+}, { passive:false });
+/* 捏合过程：zoom 与两指距离**成正比**（放大两倍距离 = 放大两倍） */
+cv.addEventListener('touchmove', function(e){
+  if (_pinch && e.touches.length === 2) {
+    e.preventDefault();
+    dialZoomTo(_pinch.z * (touchDist(e.touches) / _pinch.d));
+    return;
+  }
+}, { passive:false });
+cv.addEventListener('touchend', function(e){
+  if (e.touches.length < 2) _pinch = null;
+}, { passive:true });
+
+/* ============ ⑧ 表盘视图（决策 8） ============ */
+
+/* 两种视图并存，默认「流视」。
+   ⚠ 2026-09-14 **改名**：对外名称「墙」→ **流视**、「年」→ **轮盘**；
+     但内部标识（`viewMode` 取值 `wall` / `year`、函数 `drawWall` / `drawDial`、常量 WALL_TOP 等）
+     **一律不动** —— 它们是代码名不是产品名，改了只会让 diff 淹没在重命名里。
+   2026-09-13 精简：原「日 / 月 / 年」三个轮盘视图只留「年」（日 ⊂ 月 ⊂ 年，年是全集）：
+     流视 = 线性全景：横向铺开，任意尺度细读 + 悬停出精确时段 + 拖缝调高度
+     轮盘 = 环形总览：最内环 = 农历年（干支），中心圆 = 玻璃底盘（不显示文字），共 11 环（秒 → 农历年）
+   没有指针：整环旋转，当前刻度恒定停在**读取点**（默认正上方 12 点）。 */
+/* 默认视图 = **轮盘**（2026-09-25 改：原先是流视）。
+   ⚠ 这里只是「没有历史配置时」的兜底值：启动时仍会用 localStorage 里存的上次视图覆盖它，
+     老用户的选择不会被改掉；只有首次打开（或清过配置）才会落在轮盘上。 */
+var viewMode = 'year';
+var VIEW_TIP = {
+  wall:  '流视：此刻居中，左过去右未来 · 按住行间缝隙上下拖可调砖高（双击恢复）',
+  year:  '轮盘：内环 = 农历年（干支）· 拖中心圆 = 移动表盘（松手磁性吸附：四边，以及页面垂直 / 水平两条中心线 —— 与四边同规则，内圆盖住哪条就吸哪条，两条都盖住 = 吸到屏幕正中；贴左/贴右/贴顶时「此刻」刻度转正、环厚反置为「高 > 宽」） · 滚轮 = 整体缩放（双击表盘外还原），拖环缝 = 调环厚（逐环连拖，双击恢复），拖中心圆那条缝 = 缩放中心圆（往外可放大到各环最薄，双击恢复）'
+};
+/* 中心圆不再单独记忆：它就是「由外向内铺完各环之后剩下的那块半径」，与各环一起守恒
+   ⟹ 永远严丝合缝、绝不留白。它参与每一条缝的拖拽（作为最内的一节），
+   规则与各环完全相同，只有上下限参数不同（环：只夹**最低 9px**，无宽高比上限；圆：16px ~ 屏幕高度 × 2/3）。 */
+/* rimK = 「外缘手柄拖出来的那一圈」的独立状态，单位是**基准半径的几倍**（不是像素）。
+   为什么用倍数不用像素：其它所有环厚都存成"占整盘的比例"，整盘随窗口等比缩放；
+   只有这一圈若按像素存，换个尺寸的窗口打开时它的相对厚度就会变（其它都不变）—— 不一致。
+   它与 zoom（滚轮全局等比缩放）是两个完全不相干的概念，不共用任何限制：
+     外缘拖动：只改这一圈的倍数，唯一限制是「各节单位传递到达极限」；
+     滚轮：只改 zoom，限制是「中心圆 ≤ 屏幕高 × 2/3」。
+   整盘半径 R = 基准半径 × (zoom + rimK)。 */
+var DIAL = { cx:0, cy:0, R:0, RB:0, RV:0, bands:null, specs:null, Ns:null,
+             scales:Object.create(null), zoom:1, rimK:0, _rimPx:0, userNx:null, userNy:null, orient:-Math.PI / 2 };
+var DIAL_RATIO = 2 / 3;     // 刻度「高 / 长」基准：默认环宽 = (2/3) × 每格弧长（比 0.85 更扁，更像砖）
+/* 左右吸附（贴左 / 贴右）时的环厚比例。
+   原为 **3/2**（相对 2/3 反置）：左右吸附下整盘相对屏幕转了 90°，「环厚」变横向、「格弧长」变纵向
+   ⟹ 只有让 dial 空间里「环厚 > 格弧长」，屏幕上看才是「宽 > 高」的正常砖形。
+   ⚠ **2026-09-15 取消反置（改为与 2/3 一致）**：反置会让环厚一下变成 2.16 倍，
+     于是「上下 ↔ 左右」切换时**外观跳变极大**，而且半径被环吃光 ⟹ 中心圆被压到 64px 下限
+     （用户原话「变化尽可能小，内圆最好不要变」）。
+     现在两向只有**两处必要差异**：① 整环旋转（读取点换到 3 点 / 9 点）② 刻度文字转正
+     （`dialTextExtra`）⟹ 环厚、各环半径带、**中心圆**全部一致。
+     想恢复反置：把这一行改回 `3 / 2` 即可（`dialSideSnap` / `dialAutoW` 的开关都还在）。 */
+var DIAL_RATIO_LR = DIAL_RATIO;
+var DIAL_RING_GAP_PX = 2;   // 环与环之间的灰缝：固定 2px（不随半径缩放，内外一致）
+var DIAL_CELL_GAP_PX = 2;   // 同一环内相邻刻度的灰缝：固定 2px（内外一致）
+var DIAL_MIN_RING_PX = 9;   // 环宽下限（px）：拖「环缝」最薄可到这么薄
+/* 中心圆半径下限（px）。中心圆按「最内的一个普环」处理，与环共用同一套缩放规则，
+   区别只在参数：环**只夹下限 9px**（已删除宽高比上限），中心圆的下限 64px / 上限「屏幕高度 × 2/3」。
+   2026-09-13：下限由 16px 抬到 **64px**（直径 128px）—— 原先中心圆要显示「N世纪」，
+   16px 根本读不出来；2026-09-14 起中心圆**不再显示文字**，但 64px 的下限保留：
+   它是「最内那一节」的存在感所在，太小就只剩一条缝。
+   它同时是 `dialFloorR()` 的组成部分 ⟹ 整盘半径的地板随之抬到 `n×11 + 64`。 */
+var DIAL_MIN_CENTER_PX = 64;
+var DIAL_GAP_HIT_PX = 7;    // 「环缝」拖拽命中半宽（px）
+var DIAL_ZOOM_MIN = 0.35;   // 整体缩放下限（仅滚轮）
+var DIAL_ZOOM_MAX = 64;     // 整体缩放安全上限（真正上限由 dialZoomMax() 按「中心圆 ≤ 屏幕高度 × 2/3」算出）
+
+/* 解出每环半径带（**分配由内向外**，铺半径带仍由外向内 —— 见函数内注释）：
+     rw = r1 − r0 ，每格弧长 = π(r0 + r1) / N
+     基准（扁砖）：rw = DIAL_RATIO × 弧长   ⟹   r0 = r1 · (N/k − π)/(N/k + π)，k = DIAL_RATIO
+   ⚠ **没有「宽 > 高」硬上限了**（原 rw ≤ 2π·r1/(N+π)，已删除）—— 见 dialCapW 的说明。
+   每环再乘一个手动系数 scales[i]（由「径向拖拽环缝」产生），夹在 [最低 9px, 6 × 基准厚度] 之间；
+   省下的半径自动并入中心圆。与屏幕尺寸无关，任何 R 都成立。 */
+/* 各环「等高」：所有单位环共用同一个基准厚度 = 格数最多的秒/分（N = 60）的厚度 ——
+   与 N、与所在半径都无关 ⟹ 无论整体缩放多少，各环高度都与秒环完全一致（最小状态自然也一样）。
+   放不下数字时 drawRing 会自动降级为纯砖 / 线环（不显示文字）。 */
+var DIAL_UNIT_REF_N = 60;
+var DIAL_UNIT_W = 2 * Math.PI * DIAL_RATIO / (DIAL_UNIT_REF_N + Math.PI * DIAL_RATIO);
+var DIAL_UNIT_W_LR = 2 * Math.PI * DIAL_RATIO_LR / (DIAL_UNIT_REF_N + Math.PI * DIAL_RATIO_LR);
+/* 是否处于「左右吸附」：贴左(orient=0) / 贴右(orient=π)。只有这两种朝向启用「反置」那一套；
+   贴底 / 贴顶 / 自由位置一律走原参数，外观与原来完全一致。 */
+function dialSideSnap(){ var o = DIAL.orient; return o === 0 || o === Math.PI; }
+/* 参数保留仅为调用点兼容。2026-09-15 起 DIAL_RATIO_LR === DIAL_RATIO ⟹ 两向返回值相同
+   （开关留着，改回 3/2 即恢复反置）。 */
+function dialAutoW(N, r1){ return dialSideSnap() ? DIAL_UNIT_W_LR : DIAL_UNIT_W; }
+/* 环厚上限 —— **已删除「宽 > 高」这种宽高比限制**，只保留两道：
+     ① 手动缩放的天花板（6 × 基准厚度，与 setRingScale 的 [0.02, 6] 对应）；
+     ② 纯几何兜底：环厚不得超过它自己的外半径（否则内半径为负）。
+   删除宽高比限制的理由：它是"厚度往外传"的拦路石 —— 最外环（秒）一顶到它，
+   继续内缩就只能把厚度往里塞 ⟹ 中心圆跟着变大（那正是"反弹"）。
+   删掉之后秒想多厚就多厚，厚度真正能一路传到最外缘那侧的无限环。 */
+function dialCapW(N, r1){ return r1 > 0 ? Math.min(6 * dialAutoW(N, r1), r1) : 0; }
+function dialBands(Ns, R, scales){
+  var gap = R > 0 ? DIAL_RING_GAP_PX / R : 0;        // 环间灰缝换算成归一化（固定 2px）
+  var minW = R > 0 ? DIAL_MIN_RING_PX / R : 0.015;   // 环宽下限（固定 px）
+  var n = Ns.length, bands = [], r1 = 1, i, N, cap, w;
+  var crMin = R > 0 ? DIAL_MIN_CENTER_PX / R : 0.09;   // 中心圆最小半径（16px，归一化）
+  var wl = [];                                      // wl = 各环实际宽度（归一化，下标与 Ns 同：0 = 最外环 秒）
+  /* ★ 分配顺序 = **由内向外**（最内环 → 秒），不是由外向内。
+     理由：内侧是「慢单位环」（生肖 / 年 / 月 / 日 …），外侧三环（秒 / 分 / 时）是最快的公共环
+     ⟹ 半径不够时**先委屈外侧的快环**，慢单位环保住自己的基准厚度；
+     而且秒紧邻盘外的无限环，最容易靠外缘手柄再补回来。 */
+  var rem = 1 - crMin - n * gap;                    // 可分给各环的总量（中心圆 16px 与 n 道灰缝已先扣掉）
+  var rr = crMin;                                   // 已铺到的外半径（从中心圆的外缘起算）
+  for (i = n - 1; i >= 0; i--) {
+    N = Ns[i];
+    cap = dialCapW(N, Math.max(0, 1 - rr - gap));   // 上限 = 6 × 基准厚度，且不得伸过表盘外缘
+    w = dialAutoW(N, rr) * (scales && isFinite(scales[i]) && scales[i] > 0 ? scales[i] : 1);
+    w = clamp(w, Math.min(minW, cap), Math.max(minW, cap));   // 下限**恒为 9px**（仅当 cap 更小才以 cap 为准）
+    /* ⚠ 先给外侧剩下的 i 环保底 9px，剩下的才归本环 —— 否则本环「先到先得」会把外侧吃光，
+       于是又出现低于 9px 的环（那个 7.9px 就是这么来的）。
+       缩放地板 dialFloorR = n×(9px+2px) + 16px 保证这个保底恒能满足 ⟹
+       **每环恒 ≥ 9px、中心圆恒 ≥ 16px**：任何视图、任何吸附朝向、任何手动厚度都不会再破下限。 */
+    if (w > rem - i * minW) w = Math.max(minW, rem - i * minW);
+    if (w > rem) w = rem;                           // 兜底：绝不超过剩余总量
+    wl[i] = w;
+    rem -= w;
+    rr += w + gap;
+  }
+  /* 中心圆 = 各环（**由内向外**）分完之后**剩下的那块半径**（派生、不单独记忆）。
+     它与各环天然守恒 ⟹ 永远严丝合缝，绝不会留白或重叠，也就不再需要
+     「把让出的半径吸收进某一环」这种二次分配（那正是把最内两环顶死的元凶）。
+     中心圆只是「最内的一环」：参与每一条缝的拖拽，规则与各环完全相同，
+     只有上下限参数不同（环：只夹**最低 9px**，无宽高比上限；圆：16px ~ 屏幕高度 × 2/3）。
+
+     ⚠ 这里**绝不给中心圆夹上限**（原写法 `min(剩余, 上限)`）：中心圆是延伸出来的派生量，
+     一夹就与最内环脱节，中间凭空多出一圈**留白的缝隙**（中心圆顶到最大时最明显）。
+     正确的做法是：把「中心圆 ≤ 屏幕高 × 2/3」这条限制作用在**决定它的那个量**上 ——
+     也就是整盘半径：`R ≤ 中心圆上限 + 各环厚度之和 + 灰缝`，
+     由 dialZoomMax()（滚轮）与各条拖拽分支（兜底外扩 / 外缘级联）分别在手势侧保证。
+     这里只兜底防负数。 */
+  var cr = Math.max(0, crMin + rem);                // 16px 保底 + 各环分剩的全部（派生 ⟹ 严丝合缝）
+  r1 = 1;                                           // 由外向内铺半径带
+  for (i = 0; i < n; i++) {
+    if (r1 < 0) r1 = 0;                             // 兜底：绝不出现负半径（canvas arc 会直接抛错）
+    w = wl[i];
+    if (r1 <= 0 || w <= 0) { bands.push([r1, r1]); continue; }
+    bands.push([r1 - w, r1]);
+    r1 = r1 - w - (w > 0 ? gap : 0);      // 必须与 cr 的推导同式（1 − Σ(环宽 + 灰缝)），否则半径带会与中心圆脱节
+  }
+  /* 铺完各环后的剩余半径恒等于 cr ⟹ 中心圆 ↔ 最内环 之间恰好是 DIAL_RING_GAP_PX（2px）灰缝 */
+  return [[0, cr]].concat(bands);                   // [0] = 中心圆；[1..n] = 各环（由外向内）
+}
+var _engCache = Object.create(null), _jelly = Object.create(null);
+function engOf(cal, unit){
+  var k = cal + ':' + unit;
+  return _engCache[k] || (_engCache[k] = makeEngine(cal, unit));
+}
+
+/* 视图 = 视野范围（决定最内的那一环 = 最大单位）：年 → 看到「年」为止（order ≤ 10，共 11 环）。
+   2026-09-13 精简：原 `day:5` / `month:8` 两档**已移除** —— 三档本是嵌套关系（日 ⊂ 月 ⊂ 年），
+   「年」这一档已包含日 / 月的全部环，删掉不丢信息，只丢「把慢单位切掉」这一档裁剪。
+   环 = 该范围内**字段菜单未隐藏**的层（决策 10），按 order 从大到小由内到外排列，
+   与流视顺序一致（流视顶部 order0=秒最快 → 轮盘最外）。因此农历行与周都会出现。 */
+var VIEW_MAX_ORDER = { year:11 };   // 11 ≥ 天干(10.3) / 地支(10.6)：农历年拆出的两环也要画（2026-09-16）
+function ringSpecs(view){
+  var maxOrder = VIEW_MAX_ORDER[view] || 10;
+  var out = [], i, L;
+  /* out[0] 对应**最外环**（drawDial 用 drawRing(specs[i], DIAL.bands[i+1])，
+     dialBands 的 bands[1] 半径上限恒为 1）。
+     LAYERS 已按 order 升序（墙顶 order0 = 秒），故必须顺着取：
+       order 小 → 外、order 大 → 内 —— 秒在最外、农年在最内
+     与决策 10.3「由内到外：农年 → 公年 → … → 分 → 秒」严格互为倒序。 */
+  for (i = 0; i < LAYERS.length; i++) {
+    L = LAYERS[i];
+    if (L.order > maxOrder) continue;                 // 超出本视图视野范围（更慢的单位）不画
+    out.push({ cal:L.cal, unit:L.unit, cn:(L.cn || UNIT_CN[L.unit]), dim:L.dim, order:L.order });
+  }
+  return out;
+}
+
+/* 该环此刻的状态：格数 N、格内进度 prog、当前格序号 pos */
+function ringState(sp, tNow){
+  var e = engOf(sp.cal, sp.unit);
+  var pos = e.posOf(tNow), a2 = e.startOf(pos), b2 = e.startOf(pos + 1);
+  /* 格数**由引擎自己声明**（makeEngine 的 N）：定长单位给数字，变长单位给 function(t)。
+     ⚠ 以前这里按 unit 名硬编码（hour→24 / min,sec→60 / week→7 / month,year→12 / 其它→当月天数），
+        新增一个单位必须来改这一段 ⟹ 已移除。 */
+  var N = (typeof e.N === 'function') ? Math.max(1, e.N(tNow)) : (e.N || 12);
+  return { N:N, prog:(tNow - a2) / (b2 - a2), pos:pos, eng:e };
+}
+
+/* 朝向（读取点方向）是**吸附后的状态**：自由位置一律朝上（12 点），只有吸附后才切换。
+   不在拖拽过程中实时推导 —— 「现在时」的更改必须出现在吸附之后。 */
+function dialOrient(){ return DIAL.orient; }
+/* 环上文字在「字顶朝外」的基础上再统一多转一个角度，使**「此刻」那一格恰好水平**
+   —— 越远离此刻的格子随之越斜（相当于把文字朝向的基准从「正上方」改锚到「读取点」）。
+   四种朝向**同一条公式**：extra = −(orient + π/2)
+     · 贴底 / 自由位置（orient = −π/2）⟹ 0°      此刻本就在正上方，已是水平
+     · 贴左（0）      ⟹ −90°      读取点转到 3 点
+     · 贴右（π）      ⟹ +90°      读取点转到 9 点
+     · 贴顶（π/2）    ⟹ 180°      读取点在 6 点，字顶朝外 ⟹ **整环天生倒着**，转 180° 才正 */
+function dialTextExtra(){ return -(DIAL.orient + Math.PI / 2); }
+/* 由圆心位置反推朝向（用于吸附落定 / 刷新恢复）：贴哪条边就是哪种朝向，自由位置朝上 */
+function orientForPos(x, y){
+  var dl = x, dr = W - x, dt = y, db = H - y;
+  var mn = Math.min(dl, dr, dt, db);
+  if (mn > 1) return -Math.PI / 2;    // 未贴边（自由位置）→ 朝上
+  if (mn === dl) return 0;            // 贴左 → 朝右
+  if (mn === dr) return Math.PI;      // 贴右 → 朝左
+  if (mn === dt) return Math.PI / 2;  // 贴顶 → 朝下
+  return -Math.PI / 2;                // 贴底 → 朝上
+}
+
+function dialLayout(){
+  // 圆心：默认 = 贴下边缘的吸附态（cx 居中、cy 贴底）；用户拖过则按保存比例恢复并 clamp 回屏内。
+  // 拖拽中 / 吸附动画中**不重置**圆心（由 pointermove / snapAnim 实时写 cx,cy，否则会被每帧覆盖）。
+  if (!dragCenter && !snapAnim) {
+    if (DIAL.userNx == null) { DIAL.cx = W / 2; DIAL.cy = H; }
+    else { DIAL.cx = clamp(DIAL.userNx * W, 0, W); DIAL.cy = clamp(DIAL.userNy * H, 0, H); }
+    DIAL.orient = orientForPos(DIAL.cx, DIAL.cy);   // 圆心稳定时由位置反推朝向（拖拽/吸附中不动）
+  }
+  DIAL.RB = Math.max(60, Math.min(W * 0.46, (H - WALL_TOP - WALL_BOTTOM) * 0.94));
+  DIAL.zoom = clamp(DIAL.zoom, dialZoomMin(), dialZoomMax());   // 下限按「这个视图铺得下」算
+  /* 旧配置迁移：老版把「外缘那一圈」按像素存，新版按"基准半径的几倍"存。
+     基准半径要等这一行才算得出来，所以放到这里换算（只做一次）。 */
+  if (DIAL._rimPx) {
+    DIAL.rimK = DIAL.RB > 0 ? DIAL._rimPx / DIAL.RB : 0;
+    DIAL._rimPx = 0;
+    saveCfgSoon();
+  }
+  /* R = 基准半径 × (滚轮的等比缩放 zoom ＋ 外缘手柄那一圈的倍数 rimK)。
+     两者互不干涉：rimK 只由「各节单位传递到达极限」约束，不受 zoom 的上下限约束。
+     ⚠ 这里**刻意不加**任何 max/min 兜底：R 必须恒等于「各节像素厚度之和 + 灰缝 + 中心圆」，
+     加一道 clamp 就会让 R 与各节脱节，各环随即被按 R/Rn 整体缩放（整体缩放 bug 的根源）。
+     「各节最小厚度之和」这条下限由 dialZoomMin() 从各节下限推出、作用在 zoom 上，不在这里。 */
+  DIAL.R = DIAL.RB * (DIAL.zoom + (DIAL.rimK || 0));
+}
+/* 中心圆（显示当前时间）半径极值（px）= 屏幕高度 × 2/3（H/3*2）；
+   对应直径极值 = 屏幕高度 × 4/3（H/3*4）。
+   固定值：只随窗口尺寸变化，不随圆心位置 / 拖拽变化 —— 避免「圆心靠近上边界时
+   中心圆被动态卡小」的问题。 */
+function dialCenterMaxPx(){
+  return H / 3 * 2;
+}
+/* 中心圆（派生量）在某个整盘半径下的像素半径。
+   ⚠ 因为中心圆**不再被夹上限**（一夹就会在最内环与它之间留出一圈空白缝隙），
+   「中心圆 ≤ 屏幕高 × 2/3」这条限制只能作用在**整盘半径**上，而整盘半径由滚轮决定
+   ⟹ 这个估算必须准：各环厚度要按**当前真实厚度**（curScales）算，R 也要按真实公式（含 rimK）。
+   用"默认厚度"估算会与实际差很多（用户把环拖薄后，真实中心圆比估算大得多）。 */
+function dialCenterPx(zoom){
+  var R = DIAL.RB * (zoom + (DIAL.rimK || 0)), Ns = DIAL.Ns || [], n = Ns.length;
+  if (!n || !(R > 0)) return 0;
+  var b = dialBands(Ns, R, DIAL.specs ? curScales(DIAL.specs) : null);
+  return (b[n][0] - DIAL_RING_GAP_PX / R) * R;   // 未夹上限的剩余（正是中心圆）
+}
+/* 整体缩放下限：**不能再小到「铺不下」**。
+   每一环最少 9px、每条灰缝 2px、中心圆最少 16px —— 这几项加起来就是「当前这个视图」的地板半径。
+   写死一个缩放下限是不行的：轮盘 11 环（原日 / 月两档是 6 / 9 环），需要的地板各不相同。
+   一旦小过地板，后面的环会被挤成 0 宽、中心圆被挤没（小于 16px），
+   而所有环都顶在极限上就再没有一丁点余量 ⟹ **放大失灵、拖动失灵**（就是你遇到的那个状态）。 */
+function dialZoomMin(){
+  if (!DIAL.specs || !DIAL.specs.length || !(DIAL.RB > 0)) return DIAL_ZOOM_MIN;
+  /* 地板是**半径**的地板，不是 zoom 的：R = RB × (zoom + rimK)，所以要先减掉 rimK 再除。
+     这样"各节最小厚度之和"这条下限是由**各节自己的下限**推出来的，不是额外拍的一条限制。 */
+  var need = dialFloorR() / DIAL.RB - (DIAL.rimK || 0);
+  return Math.max(DIAL_ZOOM_MIN, need);
+}
+/* 表盘半径的**像素地板**：各环 9px + 灰缝 2px + 中心圆 16px。
+   R 绝不允许低于它 —— 否则各环会被压成 0 宽、刻度全丢。 */
+function dialFloorR(){
+  var n = DIAL.specs ? DIAL.specs.length : 0;
+  return n ? n * (DIAL_MIN_RING_PX + DIAL_RING_GAP_PX) + DIAL_MIN_CENTER_PX : 0;
+}
+function dialZoomMax(){
+  if (!DIAL.specs || !DIAL.specs.length || !(DIAL.RB > 0)) return DIAL_ZOOM_MAX;
+  var vis = dialCenterMaxPx();
+  if (!(vis > 0)) return dialZoomMin();
+  /* 唯一的限制就是**中心圆（内圆）**：放到它贴住「屏幕高度 × 2/3」为止；
+     各外环不设限，允许整圈缩出 / 超出屏幕（这正是全局等比缩放该有的样子）。
+     ⚠ 这里原来用 16 次二分，每次都要跑一遍 dialBands(Ns, R, …)，而 dialLayout **每帧**都调它
+     ⟹ 年视图 11 环时每帧多算 176 遍半径带，滚轮一转就卡。
+     中心圆是「铺完各环后剩下的半径」，它与 R **成正比**（各环厚度都是 R 的固定比例）
+     ⟹ 临界 zoom 可以直接一步解出：zoom_crit = zoom_now × vis / 中心圆像素半径。 */
+  var cp = dialCenterPx(DIAL.zoom);                       // 只算 1 次 dialBands
+  if (!(cp > 0)) return DIAL_ZOOM_MAX;
+  var zc = DIAL.zoom * vis / cp;
+  /* 下界恒取当前 zoom ⟹ 返回值必 ≥ 它：**只阻止继续放大，绝不把已放好的整盘往回拨**。 */
+  var lo = (DIAL.zoom >= dialZoomMin()) ? DIAL.zoom : dialZoomMin();
+  return clamp(Math.max(lo, zc), dialZoomMin(), DIAL_ZOOM_MAX);
+}
+
+/* 决策 9：无高亮。所有刻度外观一致，仅按「已过 / 未到」区分（A3 三区；决策 10 可反置） */
+function drawArcBrick(r0, r1, a0, a1, alpha, isPast){
+  var solid = isSolidZone(isPast);
+  ctx.beginPath();
+  ctx.arc(DIAL.cx, DIAL.cy, r1, a0, a1);
+  ctx.arc(DIAL.cx, DIAL.cy, r0, a1, a0, true);
+  ctx.closePath();
+  ctx.globalAlpha = alpha * (solid ? 1 : 0.5);
+  ctx.fillStyle = solid ? TH.brickTop : TH.futTop;
+  ctx.fill();
+  /* 2026-09-23：已过时间（暗色淡格）取消描边，只留面色；实心格（未到）仍保留 hairline。 */
+  if (solid || !isPast) {
+    ctx.globalAlpha = alpha * (solid ? 0.85 : 0.6);
+    ctx.strokeStyle = TH.brickBorder;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+
+/* 圆心落在画布**最下方**（日晷式只展开上半圆）⟹ 下半圆、以及放大后越出左右/顶边的刻度格
+   本来就在屏幕外。只画与画布矩形相交的格：几何结果完全一致，但每帧的 arc()/fillText() 直接
+   少掉近一半 —— 整盘缩放并不改变格数，只有这种裁剪能线性削掉这部分固定开销。 */
+function arcCellOnScreen(r0, r1, a0, a1){
+  var HP = Math.PI / 2, PI = Math.PI;
+  var s0 = Math.sin(a0), s1 = Math.sin(a1), c0 = Math.cos(a0), c1 = Math.cos(a1);
+  var sLo = s0 < s1 ? s0 : s1, sHi = s0 < s1 ? s1 : s0;
+  var cLo = c0 < c1 ? c0 : c1, cHi = c0 < c1 ? c1 : c0;
+  if (a0 <= -HP && -HP <= a1) sLo = -1;          // 区间跨过四分之一圈的拐点 → 取到极值
+  if (a0 <=  HP &&  HP <= a1) sHi =  1;
+  if (a0 <=   0 &&   0 <= a1) cHi =  1;
+  if (a0 <= -PI && -PI <= a1) cLo = -1;
+  if (a0 <=  PI &&  PI <= a1) cLo = -1;
+  // y = cy + r·sin ，r ∈ [r0,r1]：sin 为负时最靠上的是最大半径，为正时是最小半径（x 同理）
+  var yTop = DIAL.cy + (sLo < 0 ? sLo * r1 : sLo * r0);
+  if (yTop > H + 2) return false;                                   // 整格在画面下方
+  var yBot = DIAL.cy + (sHi > 0 ? sHi * r1 : sHi * r0);
+  if (yBot < -2) return false;                                      // 整格在画面上方
+  var xL = DIAL.cx + (cLo < 0 ? cLo * r1 : cLo * r0);
+  if (xL > W + 2) return false;                                     // 整格在右侧画外
+  var xR = DIAL.cx + (cHi > 0 ? cHi * r1 : cHi * r0);
+  if (xR < -2) return false;                                        // 整格在左侧画外
+  return true;
+}
+
+function drawRing(sp, band, tNow, ts, phase){
+  var r0 = DIAL.R * band[0], r1 = DIAL.R * band[1];
+  var rm = (r0 + r1) / 2, rw = r1 - r0;
+  var st = ringStateCached(sp, tNow);
+  var N = st.N, step = 2 * Math.PI / N;
+  var o = dialOrient();                              // 朝向（读取点方向）
+  var tex = dialTextExtra();                         // 文字统一多转的角度（贴底 / 自由位置为 0）
+
+  // 果冻：pos 跃变时整环多转一格，再用 easeOutBack 弹回（与砖墙同款，决策 6）
+  var key = sp.cal + ':' + sp.unit;                  // 果冻状态按「历法:单位」分组
+  var jr = _jelly[key];
+  if (!jr || jr.pos !== st.pos) { jr = _jelly[key] = { pos: st.pos, t0: ts }; }
+  var q = clamp((ts - jr.t0) / SLIDE_DUR, 0, 1);
+  var jelly = (1 - easeOutBack(q)) * step;
+
+  var cellArc = 2 * Math.PI * rm / N;
+  /* 降级（决策 8）：放得下数字 → 数字砖；放不下 → 纯砖块；再看不清 → 整圈线环。
+     ⚠ 判据**不能拿 cellArc 去和固定阈值比**：cellArc = 2π·中半径 ÷ **格子数**，随格子数剧烈变化
+     （12 格的周环弧长约 46px，60 格的秒环只有约 18px）⟹ 同样厚度下会「周环显示文字、
+     秒环不显示」—— 环与环不一致，而且**将来每新增一个环就多一种表现**。
+     改为统一的一把尺子：字号 fs 同时受「环宽」与「格子弧长」两头限制、取较小值，
+     低于可读下限就不画字。于是任何环、任何格子数，判断文字显不显示的条件完全一致：
+     只看**这环够不够厚**（环压到最低时，所有环的文字一起消失）。 */
+  var canBrick = (rw >= 6 && cellArc >= 7);
+  var fs = Math.round(Math.min(rw * 0.52, cellArc * 0.42, 20) * 2) / 2;
+  var mode = canBrick ? (fs >= 7 ? 'num' : 'plain') : 'line';
+  // 相邻刻度缝隙固定 2px（砖块每侧各让 pad，故 2·pad·rm = DIAL_CELL_GAP_PX）
+  var pad = Math.min(step * 0.4, rm > 0 ? (DIAL_CELL_GAP_PX / 2) / rm : 0.02);
+
+  /* 分两趟画（给「锈斑」让路）：phase 0 = 砖体，phase 1 = 文字。
+     锈斑插在两趟之间 ⟹ 锈只落在牌面上，金字浮在锈之上（阳刻物理，见 drawPatina）。 */
+  if (mode === 'line') {
+    if (phase !== 0) return;                    // 线环没有文字 ⟹ 第一趟画完即可
+    ctx.save();
+    ctx.globalAlpha = 0.85;
+    ctx.strokeStyle = TH.brickTop; ctx.lineWidth = Math.max(2, rw * 0.55);
+    ctx.beginPath(); ctx.arc(DIAL.cx, DIAL.cy, rm, 0, Math.PI * 2); ctx.stroke();
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = TH.accent; ctx.lineWidth = Math.max(2, rw * 0.55);
+    ctx.beginPath(); ctx.arc(DIAL.cx, DIAL.cy, rm, o - step * 0.5, o + step * 0.5);
+    ctx.stroke();
+    ctx.restore();
+    return;
+  }
+
+  /* 一圈**恒只画 N 格**（窗口 i ∈ [−⌊N/2⌋, −⌊N/2⌋+N−1]）。
+     ⚠ 旧写法取固定 half = ceil(N/2)+1 ⟹ 恒比一圈多画 3~4 格，而**格 i 与格 i+N 落在同一角度**
+       ⟹ 后画的（i 更大 = 更远的未来）盖掉先画的过去格 ⟹ 7 格周环最终只剩「1 格暗 + 6 格亮」
+       （用户原话「现在的一天黑其他都亮」）。
+     恒画 N 格后：① **不重复、也无空洞** —— N 格首尾相接正好是一整圈（果冻只是整环旋转，不留缝）；
+       ② 过去 / 未来**各占一半** ⟹ 12 格周环 = **6 暗 6 亮**（−6…−1 已过，0…5 未到）。 */
+  var i0 = -Math.floor(N / 2), i1 = i0 + N - 1;
+  if (phase === 1 && mode !== 'num') return;   // 不显示文字的环 ⟹ 第二趟没东西可画
+  if (phase === 1) {                           // 字号整环一致 → 循环外设一次
+    /* 字号量化到 0.5px：滚轮 / 拖拽时尺寸连续变化会让浏览器字形缓存整片失效（每帧重新
+       光栅化两百来串数字 = 缩放掉帧的主因），量化后只在跨过 0.5px 时才换一次字体。 */
+    ctx.font = '500 ' + fs + 'px -apple-system,"SF Pro Text","PingFang SC","Microsoft YaHei",sans-serif';
+  }
+  for (var i = i0; i <= i1; i++) {
+    // 顺逆：以正上方为轴，整圈角度按 spinDir 镜像（排列方向与转动方向同时反转）
+    /* 刻度 = **格子本身的长度**：格子 i 的左右两条边界，就是它那段时间的起止时刻
+       （startOf(pos+i) 与 startOf(pos+i+1)），文字只是格子里的标签、画在格子几何中央。
+       旧写法是「文字锚在格子起点」(i − prog)·step，等于把整套刻度拧了半格：
+       时环一格 1 小时 ⟹ 偏 30 分钟看不出来；周环一格 1 天 ⟹ 偏 12 小时，
+       于是晚上就会看到「中心线压着明天（星期六）」，而亮度却还是今天 —— 两套说法打架。 */
+    var c0 = (i + 0.5 - st.prog) * step + jelly;
+    var aa = o + spinDir * (c0 - step / 2 + pad);
+    var bb = o + spinDir * (c0 + step / 2 - pad);
+    var a0 = Math.min(aa, bb), a1 = Math.max(aa, bb);
+    if (!arcCellOnScreen(r0, r1, a0, a1)) continue;      // 屏幕外的格连同文字一起跳过
+    var solid = isSolidZone(i < 0);
+    if (phase === 0) {
+      drawArcBrick(r0, r1, a0, a1, 1, i < 0);
+    } else {
+      var txt = ringCellTextCached(sp, st, i);
+      if (txt) {
+        var am = (a0 + a1) / 2;
+        var tx = DIAL.cx + Math.cos(am) * rm, ty = DIAL.cy + Math.sin(am) * rm;
+        ctx.save();
+        ctx.translate(tx, ty);
+        /* 文字「竖中轴」指向圆心（= 与圆心对齐），而不是恒为竖直（垂直于底部）。
+           rotate(am + 90°) → 字顶朝外、字长沿切线，刻度像表盘数字一样绕圆心站立。 */
+        ctx.rotate(am + Math.PI / 2 + tex);
+        ctx.globalAlpha = solid ? 0.9 : 0.5;
+        ctx.fillStyle = solid ? TH.text : TH.textFut;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(txt, 0, 0);
+        ctx.restore();
+      }
+    }
+  }
+}
+
+/* 环上第 i 格的文字 = cellText（历法, 单位, 该格起始时刻）—— 与砖面同源，不再另写一份 switch */
+function ringCellText(sp, st, i){
+  return cellText(sp.cal, sp.unit, st.eng.startOf(st.pos + i));
+}
+
+/* ── 表盘每帧重算的缓存（缩放 / 拖拽掉帧的另一半来源）────────────────────────
+   · ringStateCached：pos 与该格时间窗 [a,b) 只在一格之内不变（秒格 1s、日格 1d…），
+     而引擎的 posOf / startOf（农历还要查表 + 二分）没必要每帧算两遍。
+     命中条件就是「窗仍包含 tNow」→ 与现算完全等价，不会有跳变。
+   · ringCellTextCached：文字 = (历法, 单位, pos) 的纯函数（农历换算 / Date / 干支都在里面，
+     是全流程最贵的一步），缓存后每帧只剩一次查表 + fillText。 */
+var _ringStCache = Object.create(null), _ringTxCache = Object.create(null), _ringTxN = 0;
+function ringKeyOf(sp){ return sp.cal + ':' + sp.unit; }
+function ringStateCached(sp, tNow){
+  var c = _ringStCache[ringKeyOf(sp)];
+  if (c && tNow >= c.a && tNow < c.b) { c.prog = (tNow - c.a) / (c.b - c.a); return c; }
+  var st = ringState(sp, tNow);
+  st.a = st.eng.startOf(st.pos);
+  st.b = st.eng.startOf(st.pos + 1);
+  st.prog = (tNow - st.a) / (st.b - st.a);
+  _ringStCache[ringKeyOf(sp)] = st;
+  return st;
+}
+function ringCellTextCached(sp, st, i){
+  var key = sp.cal + ':' + sp.unit + ':' + (st.pos + i);
+  var v = _ringTxCache[key];
+  if (v !== undefined) return v;
+  v = ringCellText(sp, st, i);                     // 文字与「现在几点」无关，只由该格 pos 决定
+  if (_ringTxN > 6000) { _ringTxCache = Object.create(null); _ringTxN = 0; }
+  _ringTxCache[key] = v; _ringTxN++;
+  return v;
+}
+
+/* 中心圆：只画一块玻璃底盘（决策 9：不用 accent 高亮）。
+   2026-09-14：**不再显示任何文字**（原为「N世纪」）—— 中心圆回归纯粹的「最内那一节」，
+   与各环一样只用几何与明暗表达自己，不再额外标注。 */
+function drawDialCenter(band){
+  var r = DIAL.R * band[1];
+  /* 不再按 r × 0.92 内缩：中心圆与最内环之间的距离已由 dialBands 固定成 2px 灰缝，
+     否则这层内缩会随中心圆大小缩放，凭空多出一圈随尺寸变化的留白。 */
+  ctx.beginPath(); ctx.arc(DIAL.cx, DIAL.cy, r, 0, Math.PI * 2);
+  ctx.globalAlpha = 0.55; ctx.fillStyle = TH.brickTop; ctx.fill();   // 决策 9：不用 accent 高亮
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = TH.brickBorder; ctx.lineWidth = 1; ctx.stroke();
+}
+
+function drawDial(tNow, ts){
+  ts = ts || 0;
+  paintBg();
+  var specs = ringSpecs(viewMode), i;
+  // 先取各环格数，据此推算半径带（保证刻度高 ≤ 宽，且中心圆自动变大）
+  var Ns = [];
+  for (i = 0; i < specs.length; i++) Ns.push(ringStateCached(specs[i], tNow).N);
+  DIAL.specs = specs; DIAL.Ns = Ns;                    // 供「环缝」命中/拖拽复用
+  dialLayout();                                        // 内部按「中心圆不溢出屏幕」夹住整体缩放
+  DIAL.bands = dialBands(Ns, DIAL.R, curScales(specs));
+  var centerBand = DIAL.bands[0];
+  /* 自愈：如果 localStorage 里那份配置是在「向内坍缩 R」那个 bug 期间存下来的，
+     它会是「中心圆顶满 + 各环被夹细成线」的死状态，且再也拖不回来。
+     首帧若同时出现「中心圆异常大」＋「有环的像素厚度低于 9px」，就整体复位一次。 */
+  if (!DIAL.healed) {
+    DIAL.healed = 1;
+    var thin = false;
+    for (i = 0; i < specs.length; i++) {
+      var bw = DIAL.bands[i + 1][1] - DIAL.bands[i + 1][0];
+      if (bw * DIAL.R < DIAL_MIN_RING_PX - 0.5) { thin = true; break; }
+    }
+    if (thin && DIAL.bands[0][1] > 0.9) { resetDial(); return; }
+  }
+
+  // 中心指针（竖线 + 三角标）已按决策 9 永久取消。
+  // 「此刻」只靠位置表达：当前刻度恒定停在正上方 12 点。
+  for (i = 0; i < specs.length; i++) drawRing(specs[i], DIAL.bands[i + 1], tNow, ts, 0);
+  drawDialCenter(centerBand);
+  for (i = 0; i < specs.length; i++) drawRing(specs[i], DIAL.bands[i + 1], tNow, ts, 1);
+  // 拖「环缝」提示：悬停 / 拖动时，该缝画成一圈 accent 高亮 + 12 点抓手
+  if (ringHover >= 0 && ringHover <= specs.length) drawDialGapHint(ringHover);   // j = n → 最外缘手柄
+}
+
+/* 表盘命中：由半径定环、由角度定格 */
+function dialHit(mx, my, tNow){
+  var dx = mx - DIAL.cx, dy = my - DIAL.cy;
+  var r = Math.sqrt(dx * dx + dy * dy);
+  if (r > DIAL.R * 1.02) return null;
+  var specs = ringSpecs(viewMode), bandIdx = -1, i;
+  if (!DIAL.bands) {                                   // 兜底：命中先于首帧时现算
+    var Ns = [];
+    for (i = 0; i < specs.length; i++) Ns.push(ringStateCached(specs[i], tNow).N);
+    DIAL.bands = dialBands(Ns, DIAL.R, curScales(specs));
+  }
+  for (i = 0; i < specs.length; i++) {
+    var b = DIAL.bands[i + 1];
+    if (r >= DIAL.R * b[0] && r <= DIAL.R * b[1]) { bandIdx = i; break; }
+  }
+  if (bandIdx < 0) return null;
+  var sp = specs[bandIdx], st = ringStateCached(sp, tNow);
+  var step = 2 * Math.PI / st.N;
+  var rel = Math.atan2(dy, dx) - dialOrient();
+  while (rel >  Math.PI) rel -= 2 * Math.PI;
+  while (rel < -Math.PI) rel += 2 * Math.PI;
+  var k = Math.round(spinDir * rel / step + st.prog - 0.5);  // 与 drawRing 的摆放同式反解（刻度 = 格子长度）
+  var pos = st.pos + k;
+  return { sp:sp, k:k, pos:pos, start:st.eng.startOf(pos), end:st.eng.startOf(pos + 1), N:st.N };
+}
+
+/* ============ ⑨ UI ============ */
+
+/* ── 设置持久化（localStorage，失败静默忽略，保证 file:// 下也能用）── */
+var CFG_KEY = 'tianshi_cfg_v1';
+function saveCfg(){
+  try {
+    localStorage.setItem(CFG_KEY, JSON.stringify({
+      theme: themeName, bg: bgUserUrl, view: viewMode, dir: spinDir,
+      dvy: 1,                                                     // 「默认视图 = 轮盘」已生效的标记（见启动处的迁移）
+      uf: USER_FIELDS,                                                        // 自建字段的**定义**（可重建引擎）
+      custom: CUSTOM_FIELDS,                                                  // 自定义字段（已启用哪些）
+      vis: LAYER_CONFIG.map(function(l){ return l.visible ? 1 : 0; }),
+      hs: LAYER_CONFIG.map(function(l){ return Math.round(l.h * 100) / 100; }),  // 拖拽改过的砖高
+      rs: DIAL.scales,                                                        // 拖拽改过的环厚（按层 key）
+      z: Math.round(DIAL.zoom * 1000) / 1000,                                 // 表盘整体缩放（中心圆由各环派生，不单独存）
+      rimK: Math.round(DIAL.rimK * 1000) / 1000,                              // 外缘那一圈（基准半径的几倍；与 zoom 互不相干）
+      cnx: DIAL.userNx == null ? null : Math.round(DIAL.userNx * 1000) / 1000, // 圆心位置（归一化比例）
+      cny: DIAL.userNy == null ? null : Math.round(DIAL.userNy * 1000) / 1000
+    }));
+  } catch (e) {}
+}
+/* 高频交互（滚轮缩放 / 拖拽）期间**不要每次都写 localStorage**：setItem 是同步的、可能触发磁盘
+   写入，一次滚轮手势几十个事件就能把帧预算吃光（表现就是「缩放时卡顿」）。改为「标脏 + 200ms
+   合并写」，并在拖拽结束 / 切到后台 / 卸载时立即落盘，保证不丢配置。 */
+var _cfgTimer = 0;
+function saveCfgSoon(){
+  if (_cfgTimer) return;
+  _cfgTimer = setTimeout(function(){ _cfgTimer = 0; saveCfg(); }, 200);
+}
+function flushCfg(){
+  if (_cfgTimer) { clearTimeout(_cfgTimer); _cfgTimer = 0; }
+  saveCfg();
+}
+window.addEventListener('pagehide', flushCfg);
+window.addEventListener('beforeunload', flushCfg);
+document.addEventListener('visibilitychange', function(){ if (document.hidden) flushCfg(); });
+function loadCfg(){
+  try { return JSON.parse(localStorage.getItem(CFG_KEY) || '{}'); } catch (e) { return {}; }
+}
+
+function setTheme(name){
+themeName = name; TH = THEMES[name] || THEMES.light;   /* 兜底：主题不存在时回落，避免 TH 变 undefined */
+  /* UI 类名：dark → html.dark，light → 无类名。
+     （2026-09-22：原支持主题自定义 `ui` 变量组 —— 那是给青铜罗盘的「黑檀面板」用的，
+       随该主题一并移除。真要再引入第三种 UI 配色，把 `TH.ui || …` 加回来即可。） */
+  document.documentElement.className = TH.dark ? 'dark' : '';
+  var seg = document.querySelectorAll('#popTheme .tb-seg button');
+  for (var i = 0; i < seg.length; i++) seg[i].className = seg[i].dataset.theme === name ? 'on' : '';
+  buildBackground(); buildBrickCache();
+  _textCache = Object.create(null); _textCacheN = 0;
+  saveCfg();
+}
+
+/* ── 字段：勾选哪些层显示 ── */
+var popFields = document.getElementById('popFields');
+var cfFormErr = '';                          // 中心弹窗里的错误提示
+/* 字段弹层：分「公历」「农历」两个子分组（周归入公历）。
+   ① 单位顺序**反置**：由「秒→年」改为「年→秒」
+   ② 两组共用同一套 7 列网格，用 grid-column 把同等级单位锁在同一列 → 上下对齐
+      列序：1年 2月 3周 4日 5时 6分 7秒（公历 7 项；农历年=1 月=2 日=4 时=5）
+   ③ 选框保持标准 checkbox（复选框），未改样式 */
+var FLD_COLS = ['year', 'month', 'week', 'day', 'hour', 'min', 'sec'];
+function renderFields(){
+  function group(cal, title){
+    var cells = '', c, i, l;
+    /* ⚠ 必须**按列序输出 DOM**，否则 grid 自动放置会把递减的 grid-column 逐行挤到下一行
+       （表现为阶梯状错位）。同时显式锁定 grid-row:1 双保险。 */
+    for (c = 0; c < FLD_COLS.length; c++) {
+      l = null;
+      for (i = 0; i < LAYER_CONFIG.length; i++) {
+        if (LAYER_CONFIG[i].cal === cal && LAYER_CONFIG[i].unit === FLD_COLS[c]) { l = LAYER_CONFIG[i]; break; }
+      }
+      if (!l) continue;
+      cells += '<label class="fld-cell' + (l.visible ? ' on' : '') + '" data-i="' + i +
+                 '" style="grid-column:' + (c + 1) + ';grid-row:1">' +
+               '<span>' + UNIT_CN[l.unit] + '</span>' +
+               '<input type="checkbox" data-i="' + i + '"' + (l.visible ? ' checked' : '') + '>' +
+               '</label>';
+    }
+    return '<div class="fld-grp"><div class="fld-title">' + title + '</div>' +
+           '<div class="fld-grid">' + cells + '</div></div>';
+  }
+  /* 自定义环区（决策 13）：列在「公历 / 农历」**下方**。
+     ★ 2026-09-23 起**取消**「对齐到所绑定单位那一列」的规则（用户拍板）：自定义环各自成格、
+       **左右依次排布**，一行放不下就换行（`.fld-grid.flow`）。顺序 = `layer.order` 升序，
+       与流视 / 轮盘的环序一致 —— 于是"它绑在哪个单位上"回到标签文字与悬停卡片里表达，
+       不再靠列位置暗示（原先两个都绑「时辰」的环要靠列内下排才不重叠，现在天然不会重叠）。 */
+  function customPart(){
+    var list = [], id, k, it;
+    for (id in CUSTOM_FIELD_DEFS) list.push({ id:id, d:CUSTOM_FIELD_DEFS[id] });
+    list.sort(function(a, b){ return (a.d.layer.order || 0) - (b.d.layer.order || 0); });
+    var cc = '';
+    for (k = 0; k < list.length; k++) {
+      it = list[k];
+      cc += '<label class="fld-cell' + (customFieldOn(it.id) ? ' on' : '') + '">' +
+              '<span>' + it.d.label + '</span>' +
+              '<input type="checkbox" data-cf="' + it.id + '"' + (customFieldOn(it.id) ? ' checked' : '') + '>' +
+            '</label>';
+    }
+    return '<div class="fld-grp"><div class="fld-hd">' +
+             '<span class="fld-title">自定义环</span>' +
+             '<button type="button" class="fld-add" title="新增自定义环">＋</button>' +
+           '</div><div class="fld-grid flow">' + cc + '</div></div>';
+  }
+  popFields.innerHTML = group('gregorian', '公历') + group('lunar', '农历') + customPart();
+}
+
+/* ── 「＋」展开的内联表单：名称 / 绑定到 / 周期类型 / 参数 / 刻度名 ── */
+/* ── 中心弹窗的开关 ──
+   点「＋」⟹ 关掉字段弹层、打开居中弹窗；关闭方式：× / 取消 / 点遮罩 / Esc。 */
+var cfMaskEl = document.getElementById('cfMask'), cfBodyEl = document.getElementById('cfBody');
+function renderCfBody(){ cfBodyEl.innerHTML = cfFormHtml(); }
+function openCfModal(){
+  closePops();                       // 字段弹层先收起，避免两层叠在一起
+  cfCellCount = 4;                   // 格列表每次开都回到默认 4 格
+  cfFormErr = ''; renderCfBody();
+  cfMaskEl.classList.add('on');
+}
+function closeCfModal(){
+  cfMaskEl.classList.remove('on');
+  cfFormErr = '';
+}
+document.getElementById('cfX').addEventListener('click', closeCfModal);
+cfMaskEl.addEventListener('click', function(e){ if (e.target === cfMaskEl) closeCfModal(); });   // 点遮罩关闭
+window.addEventListener('keydown', function(e){ if (e.key === 'Escape') closeCfModal(); });
+
+/* ⚠ 表单已搬到**中心弹窗**里 ⟹ 弹窗内所有控件（下拉 + 按钮）的事件都必须挂在弹窗上：
+      挂 popFields 收不到 —— cfBind / cfCal / cfKind / cfCancel / cfOk 都在 #cfBody 内，
+      不是字段弹层的后代。只有「＋」仍在字段弹层里，所以它的监听保留在 popFields。 */
+cfMaskEl.addEventListener('click', function(e){
+  var b = e.target.closest ? e.target.closest('button') : null;
+  if (!b) return;
+  if (b.id === 'cfCancel') { closeCfModal(); return; }
+  if (b.id === 'cfOk') { cfSubmit(); return; }
+  if (b.id === 'cfAddCell') {                      // ＋ 新增一格（先存住已填内容再重绘）
+    var v1 = cfReadCells(); cfCellCount++; cfRefreshCells(v1); return;
+  }
+  if (b.className.indexOf('cf-del') >= 0) {        // × 删除本格（至少留一格）
+    var v2 = cfReadCells(), ci = +b.getAttribute('data-ci');
+    if (isFinite(ci) && cfCellCount > 1) { v2.splice(ci, 1); cfCellCount--; cfRefreshCells(v2); }
+    return;
+  }
+});
+cfMaskEl.addEventListener('change', function(e){
+  var t0 = e.target;
+  if (t0.id === 'cfBind') {                       // 换「绑定到」⟹ 换一整套参数区
+    var pb = document.getElementById('cfParams');
+    if (pb) pb.innerHTML = cfParamsHtml(t0.value, 'gregorian');
+    return;
+  }
+  if (t0.id === 'cfCal') {                        // 换历法 ⟹ 左列参照文字也跟着变
+    var pc = document.getElementById('cfParams'), bc = document.getElementById('cfBind');
+    if (pc && bc) pc.innerHTML = cfParamsHtml(bc.value, t0.value);
+    return;
+  }
+  if (t0.id === 'cfN2')  { cfRefreshMap(); return; }        // 改格数 ⟹ 重排名表（保留已填）
+  if (t0.id === 'cfFmt') { cfRefreshFmt(); return; }        // 改刻度名来源 ⟹ 收起/展开名表
+  if (t0.id === 'cfKind') {                       // 换周期类型 ⟹ 换介绍 + 换参数区（**保留已填的刻度名**）
+    var oldC = cfReadCells();
+    var pt = document.getElementById('cfKindTip');
+    if (pt) pt.innerHTML = cfKindTipHtml(t0.value);
+    var pp = document.getElementById('cfKindParams');
+    if (pp) pp.innerHTML = cfKindParamsHtml(t0.value);
+    cfRefreshCells(oldC);
+    return;
+  }
+});
+
+/* 绑定单位后左列的**参照文字**：取该单位一整圈的格子名（0时 / 1时 …，或 一月 / 二月 …）。
+   锚点刻意取自然起点（秒·分·时·时辰 → 今日 00:00；日·周 → 本月 1 号；月·年 → 本年 1 月），
+   这样左列是"从头开始的一整圈"，而不是从当下开始转着排。 */
+function bindCellSamples(bind, cal){
+  var e = engOf(cal, bind), now = new Date(), a, i;
+  var N = (typeof e.N === 'function') ? e.N(now.getTime()) : (e.N || 12);
+  if (bind === 'year' || bind === 'month')     a = new Date(now.getFullYear(), 0, 1);
+  else if (bind === 'day' || bind === 'week')  a = new Date(now.getFullYear(), now.getMonth(), 1);
+  else                                         a = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  var p0 = e.posOf(a.getTime()), out = [];
+  for (i = 0; i < N; i++) out.push(cellText(cal, bind, e.startOf(p0 + i)));
+  return out;
+}
+/* ── 「绑定到」分支的辅助（2026-09-16：格数可改 + 刻度名可由引擎计算）────────── */
+function cfCurBind(){ var e = document.getElementById('cfBind'); return e ? e.value : ''; }
+function cfCurCal(){ var e = document.getElementById('cfCal'); return e ? (e.value || 'gregorian') : 'gregorian'; }
+/* 被绑单位**自带**的格数 —— 格数框留空就用它（完全跟随） */
+function cfBindDefaultN(bind, cal){
+  var e = engOf(cal || 'gregorian', bind), t = Date.now();
+  return (typeof e.N === 'function') ? e.N(t) : (e.N || 12);
+}
+/* 左列参照名：取 n 个（被绑单位不足 n 格时补序号） */
+function cfSamples(bind, cal, n){
+  var s = bindCellSamples(bind, cal), out = [], i;
+  for (i = 0; i < n; i++) out.push(i < s.length ? s[i] : (i + 1));
+  return out;
+}
+function cfMapRowsHtml(sm, vals){
+  var rows = '', i;
+  for (i = 0; i < sm.length; i++) {
+    rows += '<div class="cf-pair">' +
+              /* 左列只给**该格的默认名**，悬停补一个「第 N 格」 */
+              '<span class="cf-src" title="第 ' + (i + 1) + ' 格">' + sm[i] + '</span>' +
+              '<input id="cfL' + i + '" value="' + cfEsc((vals && vals[i]) || '') + '">' +
+            '</div>';
+  }
+  return rows;
+}
+function cfFmtTipHtml(v){
+  return '<div class="cf-tip">' +
+         (v ? (CELL_FMT_TIP[v] || '') : '两列**一一对齐**填这一圈的刻度名（留空沿用左列）') + '</div>';
+}
+/* 当前生效格数：输入框有值用它，否则跟随被绑单位 */
+function cfMapN(){
+  var el = document.getElementById('cfN2'), v = el ? parseInt(el.value, 10) : 0;
+  return (v > 0) ? v : cfBindDefaultN(cfCurBind(), cfCurCal());
+}
+/* 格数改了 ⟹ 重排（**保留已填的刻度名**） */
+function cfRefreshMap(){
+  var box = document.getElementById('cfRows');
+  if (!box) return;
+  var n = cfMapN(), vals = [], i, el;
+  for (i = 0; i < n; i++) { el = document.getElementById('cfL' + i); vals.push(el ? el.value : ''); }
+  box.innerHTML = cfMapRowsHtml(cfSamples(cfCurBind(), cfCurCal(), n), vals);
+}
+/* 刻度名来源改了 ⟹ 选「计算型」时**收起名表**，并换一行的介绍 */
+function cfRefreshFmt(){
+  var se = document.getElementById('cfFmt'), v = se ? se.value : '';
+  var map = document.getElementById('cfMap'), tp = document.getElementById('cfFmtTip');
+  if (map) map.style.display = v ? 'none' : '';
+  if (tp) tp.innerHTML = cfFmtTipHtml(v);
+}
+/* 参数区**随「绑定到」变化**：
+     · 绑定了单位 ⟹ 步进跟随它，**格数可改**、刻度名可逐格填或**由引擎计算**
+     · 未绑定     ⟹ 才需要自己定义周期类型 / 参数 / 格数 */
+function cfParamsHtml(bind, cal){
+  if (bind) {
+    cal = cal || 'gregorian';
+    var un = UNIT_CN[bind] || bind;
+    /* 只有月 / 年两历法不同（公历月 ≠ 农历月）；秒 / 分 / 时 / 日 / 周 两历法一致 */
+    var calRow = (bind === 'month' || bind === 'year')
+      ? '<div class="cf-row"><label>历法</label><select id="cfCal">' +
+          '<option value="gregorian"' + (cal === 'gregorian' ? ' selected' : '') + '>公历</option>' +
+          '<option value="lunar"' + (cal === 'lunar' ? ' selected' : '') + '>农历</option></select></div>'
+      : '';
+    /* ★ 2026-09-16 绑定后仍可：① 改格数（留空 = 跟随）② 刻度名改由**引擎计算** */
+    var bN = cfBindDefaultN(bind, cal), fo = '<option value="">逐格填名（静态名表）</option>', k;
+    for (k in CELL_FMT) {
+      fo += '<option value="' + k + '" title="' + cfEsc(CELL_FMT_TIP[k] || '') + '">' +
+            cfEsc(CELL_FMT_CN[k] || k) + '</option>';
+    }
+    return '<div class="cf-tip">周期（步进）跟随「' + un + '」；格数可改、刻度名可改由引擎计算</div>' + calRow +
+           '<div class="cf-row"><label>格数</label>' +
+             '<input id="cfN2" type="number" min="1" max="360" placeholder="' + bN + '（跟随）"></div>' +
+           '<div class="cf-row"><label>刻度名</label><select id="cfFmt">' + fo + '</select></div>' +
+           '<div id="cfFmtTip">' + cfFmtTipHtml('') + '</div>' +
+           '<div class="cf-map" id="cfMap">' +
+             '<div class="cf-map-hd"><span>默认名</span><span>自定义刻度名</span></div>' +
+             '<div class="cf-rows" id="cfRows">' + cfMapRowsHtml(cfSamples(bind, cal, bN), null) + '</div>' +
+           '</div>';
+  }
+  return '<div class="cf-row"><label>周期类型</label><select id="cfKind">' +
+           '<option value="fixed"  title="' + cfEsc(CF_KIND_TIP.fixed) + '">定长周期</option>' +
+           '<option value="anchor" title="' + cfEsc(CF_KIND_TIP.anchor) + '">锚点周期</option>' +
+           '<option value="table"  title="' + cfEsc(CF_KIND_TIP.table) + '">时刻表</option></select></div>' +
+         '<div id="cfKindTip">' + cfKindTipHtml('fixed') + '</div>' +
+         '<div id="cfKindParams">' + cfKindParamsHtml('fixed') + '</div>';
+}
+/* 三种周期类型的**悬浮介绍**（选中 / 悬停都能看到） */
+var CF_KIND_TIP = {
+  fixed:  '每格时长固定：一圈 = 格数 × 周期。如时辰 = 12 格 × 2 时。',
+  anchor: '同上，另给一个**起始锚点**：从该时刻起按周期推进。如 2000-01-01 起每 7 天。',
+  table:  '给出一组**时刻点**，格数 = 点数，可不等长。如二十四节气。'
+};
+function cfKindTipHtml(kind){ return '<div class="cf-tip">' + (CF_KIND_TIP[kind] || '') + '</div>'; }
+
+/* 「自定义周期」的格列表：**刻度名 + 每一圈的格数合一** —— 格数 = 行数（默认 4 格），
+   下方 ＋ 新增一格，每行右侧 × 删除本格。 */
+var cfCellCount = 4;
+function cfEsc(s){ return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/"/g, '&quot;'); }
+function cfReadCells(){
+  var out = [], i, el;
+  for (i = 0; i < cfCellCount; i++) {
+    el = document.getElementById('cfC' + i);
+    out.push(el ? el.value : '');
+  }
+  return out;
+}
+function cfCellsHtml(vals){
+  var rows = '', i, v;
+  for (i = 0; i < cfCellCount; i++) {
+    v = (vals && vals[i] != null) ? vals[i] : '';
+    rows += '<div class="cf-cell-row">' +
+              '<span class="cf-no" title="第 ' + (i + 1) + ' 格">' + (i + 1) + '</span>' +
+              '<input id="cfC' + i + '" value="' + cfEsc(v) + '">' +
+              (cfCellCount > 1
+                ? '<button type="button" class="cf-del" data-ci="' + i + '" title="删除本格">×</button>'
+                : '') +
+            '</div>';
+  }
+  return rows;
+}
+function cfRefreshCells(vals){
+  var box = document.getElementById('cfCells');
+  if (box) box.innerHTML = cfCellsHtml(vals || cfReadCells());
+}
+function cfCellsBlock(){
+  return '<div class="cf-tip">每一圈的格数 = 下面的行数（默认 4 格）；刻度名逐格填，留空显示序号</div>' +
+         '<div class="cf-cells" id="cfCells">' + cfCellsHtml(null) + '</div>' +
+         '<button type="button" class="cf-add" id="cfAddCell">＋ 新增一格</button>';
+}
+function cfKindParamsHtml(kind){
+  if (kind === 'table') {
+    return '<div class="cf-row"><label>时刻表</label>' +
+             '<textarea id="cfPts" rows="3" placeholder="2026-02-04, 2026-02-19, …"></textarea></div>' +
+           '<div class="cf-tip">逗号或换行分隔</div>' + cfCellsBlock();
+  }
+  var s = '<div class="cf-row"><label>周期</label>' +
+            '<input id="cfPeriod" type="number" min="1" value="2">' +
+            '<select id="cfPUnit"><option value="60000">分</option>' +
+              '<option value="3600000" selected>时</option><option value="86400000">天</option></select></div>';
+  if (kind === 'anchor') s += '<div class="cf-row"><label>锚点</label>' +
+                              '<input id="cfAnchor" placeholder="2000-01-01"></div>';
+  return s + cfCellsBlock();
+}
+function cfFormHtml(){
+  var opts = '<option value="">自定义周期</option>', i;
+  for (i = 0; i < BIND_UNITS.length; i++) {
+    opts += '<option value="' + BIND_UNITS[i] + '"' + (BIND_UNITS[i] === 'hour' ? ' selected' : '') + '>' +
+            (UNIT_CN[BIND_UNITS[i]] || BIND_UNITS[i]) + '</option>';
+  }
+  return '<div class="cf-row"><label>名称</label><input id="cfName" maxlength="4" placeholder="如 归经"></div>' +
+         '<div class="cf-row"><label>绑定到</label><select id="cfBind">' + opts + '</select></div>' +
+         '<div id="cfParams">' + cfParamsHtml('hour', 'gregorian') + '</div>' +
+         (cfFormErr ? '<div class="cf-tip" style="color:#e33">' + cfFormErr + '</div>' : '') +
+         '<div class="cf-row cf-btns"><button type="button" id="cfCancel">取消</button>' +
+           '<button type="button" class="primary" id="cfOk">添加</button></div>';
+}
+/* 包一层：出任何异常都**显示在弹窗里**（否则点了没反应、控制台也不一定被注意到） */
+function cfSubmit(){
+  try { cfSubmitInner(); }
+  catch (err) {
+    cfFormErr = '出错了：' + (err && err.message ? err.message : err);
+    renderCfBody();
+    if (window.console) console.error('[天时] 新增自定义字段失败', err);
+  }
+}
+function cfSubmitInner(){
+  var g = function(id){ var el = document.getElementById(id); return el ? el.value : ''; };
+  var name = (g('cfName') || '').trim(), bind = g('cfBind');
+  if (!name) { cfFormErr = '请填写名称'; renderCfBody(); return; }
+  var d = { id:'uf' + (++_ufSeq) + '_' + (Date.now() % 100000), label:name, bind:bind };
+  if (bind) {
+    /* 已绑定 ⟹ **步进**交给被绑定单位（makeCustomEngine），但：
+       · 格数：填了 cfN2 就**自定义**（d.N），留空 = 跟随被绑单位自带格数
+       · 刻度名：选了「计算型」就存 d.fmt（由引擎按时刻算）；否则从两列对齐表逐个读 */
+    d.cal = g('cfCal') || 'gregorian';       // 只有月 / 年才真正用到
+    var n2 = parseInt(g('cfN2'), 10);
+    if (n2 > 0) d.N = n2;
+    var fm = g('cfFmt');
+    if (fm) { d.fmt = fm; }
+    else {
+      var nn = cfMapN(), ls = [], j, any = false;
+      for (j = 0; j < nn; j++) {
+        var v = (g('cfL' + j) || '').trim();
+        ls.push(v); if (v) any = true;
+      }
+      if (any) d.labels = ls;
+    }
+  } else {
+    /* 自定义周期：格数 N = **格列表的行数**，刻度名逐格读（cfC0…cfC(N-1)），留空自动显示序号 */
+    var kind = g('cfKind');
+    d.kind = kind;
+    var cells = cfReadCells(), cs = [], j2, anyC = false, cv;
+    for (j2 = 0; j2 < cells.length; j2++) {
+      cv = (cells[j2] || '').trim(); cs.push(cv); if (cv) anyC = true;
+    }
+    if (kind === 'table') {
+      var pts = (g('cfPts') || '').split(/[,，;；\s]+/).filter(Boolean)
+                  .map(function(s){ return Date.parse(s); })
+                  .filter(function(t){ return isFinite(t); })
+                  .sort(function(a,b){ return a - b; });
+      if (pts.length < 2) { cfFormErr = '时刻表至少要 2 个有效时刻'; renderCfBody(); return; }
+      /* 时刻表的格数由点数决定 ⟹ 必须与格列表行数对上，否则刻度名会错位 */
+      if (pts.length !== cfCellCount) {
+        cfFormErr = '时刻点数（' + pts.length + '）与格数（' + cfCellCount + '）不一致';
+        renderCfBody(); return;
+      }
+      d.points = pts; d.N = pts.length;
+    } else {
+      var per = parseFloat(g('cfPeriod')) * parseFloat(g('cfPUnit'));
+      if (!(per > 0)) { cfFormErr = '周期必须是正数'; renderCfBody(); return; }
+      d.period = per; d.N = cfCellCount;
+      if (kind === 'anchor') { var a = Date.parse(g('cfAnchor') || ''); d.anchor = isFinite(a) ? a : 0; }
+    }
+    if (anyC) d.labels = cs;
+  }
+  USER_FIELDS.push(d);
+  closeCfModal();
+  addUserField(d);                      // 内部：buildLayers + renderFields + saveCfg
+}
+renderFields();
+popFields.addEventListener('change', function(e){
+  var cb = e.target;
+  if (!cb || cb.tagName !== 'INPUT') return;
+  if (cb.dataset.cf) {                     // 自定义字段：勾上 = 新增这一环，取消 = 移除
+    if (cb.checked) addCustomField(cb.dataset.cf); else removeCustomField(cb.dataset.cf);
+    if (cb.parentNode) cb.parentNode.className = 'fld-cell' + (cb.checked ? ' on' : '');
+    return;
+  }
+  LAYER_CONFIG[+cb.dataset.i].visible = cb.checked;
+  if (cb.parentNode) cb.parentNode.className = 'fld-cell' + (cb.checked ? ' on' : '');
+  buildLayers();                       // 重算可见层 + 墙总高
+  computeLayout(); buildBrickCache();
+  _textCache = Object.create(null); _textCacheN = 0;
+  saveCfg();
+});
+
+/* 字段弹层里的按钮：＋ 展开 / 收起「新增自定义字段」表单；表单内的 取消 / 添加 */
+popFields.addEventListener('click', function(e){
+  var b = e.target.closest ? e.target.closest('button') : null;
+  if (!b) return;
+  if (b.className.indexOf('fld-add') >= 0) { openCfModal(); return; }   // 「＋」在字段弹层内
+});
+
+/* ── 自定义字段的启用 / 移除（决策 13）──────────────────────────────────
+   做法就是往 LAYER_CONFIG **尾部追加一条**（order 用小数插在既有两环之间），
+   于是它与内置层完全同构：自动成为流视的一行 + 轮盘的一环，其余代码零感知。
+   ⚠ 追加在尾部是为了不打乱 `vis` / `hs` 这两个**按下标**对应的数组（它们有长度校验兜底）。 */
+function customFieldOn(id){
+  for (var i = 0; i < CUSTOM_FIELDS.length; i++) if (CUSTOM_FIELDS[i] === id) return true;
+  return false;
+}
+function addCustomField(id, silent){
+  var d = CUSTOM_FIELD_DEFS[id];
+  if (!d || customFieldOn(id)) return;
+  LAYER_CONFIG.push({ key:d.layer.key, cal:d.layer.cal, unit:d.layer.unit, order:d.layer.order,
+                      w:d.layer.w, h:d.layer.h, gapX:d.layer.gapX, fontSize:d.layer.fontSize,
+                      visible:true, dim:d.layer.dim,
+                      cn:d.label });              // 自定义单位不在 UNIT_CN 里 ⟹ 自带中文名
+  CUSTOM_FIELDS.push(id);
+  LAYER_CONFIG[LAYER_CONFIG.length - 1].engine = makeEngine(d.layer.cal, d.layer.unit);   // 新层立刻挂引擎
+  if (silent) return;                  // 启动时恢复：由调用方统一 buildLayers
+  buildLayers(); computeLayout(); buildBrickCache();
+  _textCache = Object.create(null); _textCacheN = 0;
+  renderFields(); saveCfg();
+}
+function removeCustomField(id){
+  var d = CUSTOM_FIELD_DEFS[id], i, j;
+  if (!d) return;
+  if (d.user) {                            // 自建字段：连定义一起删（否则刷新后又冒出来）
+    delete CUSTOM_FIELD_DEFS[id];
+    for (i = 0; i < USER_FIELDS.length; i++) {
+      if (USER_FIELDS[i].id === id) { USER_FIELDS.splice(i, 1); break; }
+    }
+  }
+  for (i = 0; i < CUSTOM_FIELDS.length; i++) {
+    if (CUSTOM_FIELDS[i] !== id) continue;
+    CUSTOM_FIELDS.splice(i, 1);
+    for (j = LAYER_CONFIG.length - 1; j >= 0; j--) {
+      if (LAYER_CONFIG[j].key === d.layer.key) { LAYER_CONFIG.splice(j, 1); break; }
+    }
+    break;
+  }
+  buildLayers(); computeLayout(); buildBrickCache();
+  _textCache = Object.create(null); _textCacheN = 0;
+  renderFields(); saveCfg();
+}
+
+/* ── 背景：自定义图片（URL / 本地路径 / 本地文件）──
+   本地图片的前提：本页以 file:// 打开（双击）时，浏览器允许 file:// 页面加载 file:///C:/… 图片；
+   若本页是 http(s) 页面，浏览器一律禁止加载 file:// 图片，此时只能用下面的「选择文件」读成 dataURL。
+   代码只 drawImage、不 getImageData，故 canvas 被污染也无影响（导出 PNG 属 V2，届时再处理）。 */
+
+/* 把用户随手粘贴的路径规范化成浏览器能用的 URL：
+     "C:\图\a.jpg" / C:/图/a.jpg   → file:///C:/图/a.jpg
+     file:///C:/图/a.jpg           → 原样（补编码）
+     \\NAS\share\a.jpg             → file://NAS/share/a.jpg（UNC）
+     a.jpg / ./img/a.jpg           → 以本页 URL 为基准解析（file 页面即同目录）
+     http(s)/data/blob             → 原样 */
+function normalizeImgUrl(raw){
+  var s = (raw || '').trim().replace(/^["'`]+|["'`]+$/g, '');   // 去掉资源管理器复制时带的引号
+  if (!s) return '';
+  var low = s.toLowerCase();
+  if (low.indexOf('data:') === 0 || low.indexOf('blob:') === 0) return s;
+  if (/^[a-z]+:\/\//i.test(s) || low.indexOf('file:') === 0) {          // 已有协议
+    return low.indexOf('file:') === 0 ? encodeFileUrl(s) : s;
+  }
+  if (/^[a-z]:[\\/]/i.test(s)) return encodeFileUrl('file:///' + s.replace(/\\/g, '/'));   // 盘符绝对路径
+  if (/^[\\/]{2}/.test(s)) return encodeFileUrl('file:' + s.replace(/\\/g, '/'));          // UNC
+  try { return new URL(s, location.href).href; } catch (e) { return s; }                   // 相对路径
+}
+/* 只编码空格等必须编码的字符；已编码的（%20）不会二次编码 */
+function encodeFileUrl(u){
+  var i = u.indexOf('?'), q = '';
+  if (i >= 0) { q = u.slice(i); u = u.slice(0, i); }
+  return u.replace(/["<>^`{|}]|[\s]/g, function (c) { return encodeURIComponent(c); }) + q;
+}
+
+function setUserBg(url, persist){
+  bgUserUrl = (url || '').trim();
+  var tip = document.getElementById('bgTip');
+  if (!bgUserUrl) {
+    bgUser = null;
+    tip.className = 'tb-tip'; tip.textContent = '留空 = 使用渐变光斑背景';
+    saveCfg(); return;
+  }
+  tip.className = 'tb-tip'; tip.textContent = '加载中…';
+  var src = normalizeImgUrl(bgUserUrl);
+  var im = new Image();
+  im.onload = function(){
+    bgUser = im;
+    tip.textContent = im.naturalWidth + ' × ' + im.naturalHeight;
+    var inp = document.getElementById('bgUrl');
+    if (inp && document.activeElement !== inp) inp.value = bgUserUrl;
+    if (persist !== false) saveCfg();
+  };
+  im.onerror = function(){
+    tip.className = 'tb-tip err';
+    tip.textContent = (/^file:/i.test(src) && location.protocol !== 'file:')
+      ? '加载失败：http(s) 页面被浏览器禁止读取本地文件，请用「选择本地图片」'
+      : '加载失败：路径无效、文件不存在，或浏览器拒绝访问';
+  };
+  im.src = src;
+}
+
+/* 选择本地文件 → 读成 dataURL（可持久化）或 ObjectURL（仅本次会话） */
+var BG_PERSIST_LIMIT = 1.5 * 1024 * 1024;   // localStorage 约 5MB，超此大小不写入配置
+function pickBgFile(file){
+  if (!file) return;
+  if (!/^image\//.test(file.type)) {
+    var t0 = document.getElementById('bgTip');
+    t0.className = 'tb-tip err'; t0.textContent = '不是图片文件：' + file.name;
+    return;
+  }
+  var tip = document.getElementById('bgTip');
+  tip.className = 'tb-tip'; tip.textContent = '读取中… ' + file.name;
+  var fr = new FileReader();
+  fr.onload = function(){
+    var dataUrl = String(fr.result);
+    if (dataUrl.length > BG_PERSIST_LIMIT) {
+      // 太大：只在本会话生效（ObjectURL 刷新即失效，不入配置）
+      setUserBg(URL.createObjectURL(file), false);
+      bgUserUrl = '';
+      tip.className = 'tb-tip';
+      tip.textContent = '已应用（' + Math.round(dataUrl.length / 1048576) + 'MB 过大，刷新后不保留；建议改用本地路径）';
+      return;
+    }
+    var inp = document.getElementById('bgUrl');
+    if (inp) inp.value = file.name;
+    setUserBg(dataUrl, true);
+  };
+  fr.onerror = function(){ tip.className = 'tb-tip err'; tip.textContent = '读取失败：' + file.name; };
+  fr.readAsDataURL(file);
+}
+document.getElementById('popTheme').addEventListener('click', function(e){
+  var b = e.target.closest ? e.target.closest('button') : null;
+  if (b && b.dataset.theme) setTheme(b.dataset.theme);
+});
+document.getElementById('bgReset').addEventListener('click', function(){
+  document.getElementById('bgUrl').value = ''; setUserBg('');
+});
+document.getElementById('bgUrl').addEventListener('keydown', function(e){
+  if (e.key === 'Enter') { setUserBg(this.value); this.blur(); }
+});
+/* 「选择本地图片」按钮 */
+document.getElementById('bgPick').addEventListener('click', function(){ document.getElementById('bgFile').click(); });
+document.getElementById('bgFile').addEventListener('change', function(){
+  pickBgFile(this.files && this.files[0]); this.value = '';
+});
+/* 拖拽图片文件到背景面板 */
+(function(){
+  var pop = document.getElementById('popTheme'), btn = document.getElementById('bgPick');
+  ['dragenter','dragover'].forEach(function(ev){
+    pop.addEventListener(ev, function(e){ e.preventDefault(); btn.classList.add('drag'); });
+  });
+  ['dragleave','drop'].forEach(function(ev){
+    pop.addEventListener(ev, function(e){ e.preventDefault(); btn.classList.remove('drag'); });
+  });
+  pop.addEventListener('drop', function(e){
+    var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f) { pickBgFile(f); return; }
+    var u = e.dataTransfer && e.dataTransfer.getData && e.dataTransfer.getData('text/uri-list');
+    if (u) setUserBg(u.split(/\r?\n/)[0]);
+  });
+})();
+
+/* ── 弹层开关 ── */
+function closePops(){
+  var ps = document.querySelectorAll('.tb-pop'), i;
+  for (i = 0; i < ps.length; i++) ps[i].classList.remove('on');
+  var bs = document.querySelectorAll('.tb-btn');
+  for (i = 0; i < bs.length; i++) bs[i].classList.remove('on');
+}
+function togglePop(id, btn){
+  var pop = document.getElementById(id), wasOpen = pop.classList.contains('on');
+  closePops();
+  if (!wasOpen) { pop.classList.add('on'); btn.classList.add('on'); }
+}
+/* ── 顺逆：所有视图所有刻度的滑动方向（决策 10）── */
+function setDir(d){
+  spinDir = (d < 0) ? -1 : 1;
+  var b = document.getElementById('btnDir');
+  b.textContent = spinDir > 0 ? '顺' : '逆';
+  b.className = 'tb-btn' + (spinDir > 0 ? '' : ' on');
+  closePops();
+  saveCfg();
+}
+document.getElementById('btnDir').addEventListener('click', function(){ setDir(-spinDir); });
+
+/* ── 视图切换（墙 / 年）── */
+function setView(v){
+  if (!VIEW_TIP[v]) return;
+  viewMode = v;
+  var bs = document.querySelectorAll('#viewSeg button');
+  for (var i = 0; i < bs.length; i++) bs[i].className = bs[i].dataset.view === v ? 'on' : '';
+  document.getElementById('viewTip').textContent = VIEW_TIP[v];
+  _jelly = Object.create(null);          // 清掉果冻状态，避免切视图时残留回弹
+  closePops();
+  saveCfg();
+}
+document.getElementById('popView').addEventListener('click', function(e){
+  var b = e.target.closest ? e.target.closest('button') : null;
+  if (b && b.dataset.view) setView(b.dataset.view);
+});
+document.getElementById('btnView').addEventListener('click', function(){ togglePop('popView', this); });
+document.getElementById('btnFields').addEventListener('click', function(){ togglePop('popFields', this); });
+document.getElementById('btnTheme').addEventListener('click',  function(){ togglePop('popTheme',  this); });
+document.addEventListener('click', function(e){
+  if (e.target.closest && e.target.closest('.tb-wrap')) return;   // 点栏内不关闭
+  closePops();
+});
+window.addEventListener('resize', resize);
+window.addEventListener('keydown', function(e){
+  /* 输入框里的按键一律不外传：否则在背景 URL / 搜索框里敲空格会把时间冻结掉 */
+  var tn = e.target && e.target.tagName;
+  if (tn === 'INPUT' || tn === 'TEXTAREA' || tn === 'SELECT') return;
+  if (e.code === 'Space') { e.preventDefault(); setFrozen(!frozen); }
+});
+
+/* ── 顶部居中搜索框（2026-09-25）──────────────────────────────────────────
+   · **静默**：空着时 placeholder 常显「当前时:分」，每 0.5s 对一次表 —— 只报时，不碰任何状态
+   · **点击** = 聚焦可输入；**回车 / 点放大镜** = 搜索；**Esc / 清空后回车** = 回到此刻
+   · **搜索 = 暂停 + 拨**：先 setFrozen(true) 停住轮盘，再把 nowTime 从当前值**平滑拨到**目标时刻
+     （只改 timeOffset，仍走唯一时间源 D1）；落位那一帧由各环/各层自带的果冻动画收尾回弹。 */
+var seekEl = document.getElementById('seek');
+var seekInput = document.getElementById('seekInput');
+var seekBtn = document.getElementById('seekBtn');
+var seekTipEl = document.getElementById('seekTip');
+var seekAnim = null, SEEK_DUR = 900;                  // 拨时刻动画时长（ms）
+var _seekTick = 0, _seekPlc = '', _seekOn = false, _seekTipT = 0;
+
+/* 解析 → 目标时刻（ms）。认不出一律返回 null（调用方给提示，**不做猜测**）
+   时间（不写 = 00:00）：14:30 · 14:30:20 · 1430 · 14点30分 · 14（0~23 视作「点」）
+   日期（不写 = 今天）：
+     · 9-25 · 9/25 · 9.25 · 9月25日 · 25日（本月）· 0925 14:30（已有时刻时，4 位数字 = 月日）
+     · 2026-09-25 · 2026/09/25 · 2026.09.25 · 2026年9月25日 · 20260925 · 2026-09（= 该月 1 号）
+     · 09/25/2026（美式 月/日/年）· 2026-09-25T14:30（ISO）
+     · 今天 · 明天 · 后天 · 大后天 · 昨天 · 前天 · 大前天
+     · 3天后 · 2天前 · +3天 · -2天 · 1周后 · 2个月后 · 1年后
+     · 周六 · 星期六 · 礼拜六 · 下周六 · 本周五（不带「本/下」= **即将到来**的那一天） */
+var SEEK_DOW = { '一':1,'二':2,'三':3,'四':4,'五':5,'六':6,'日':0,'天':0,'末':6,
+                 '1':1,'2':2,'3':3,'4':4,'5':5,'6':6,'7':0 };
+var SEEK_REL = { '今天':0,'今日':0,'明天':1,'明日':1,'后天':2,'大后天':3,
+                 '昨天':-1,'昨日':-1,'前天':-2,'大前天':-3 };
+function parseSeekTime(str){
+  var s = String(str == null ? '' : str).replace(/[：]/g, ':').replace(/\s+/g, ' ').trim();
+  if (!s) return null;
+
+  /* ── ① 时间：取**最后一个**「时:分」形态（: 点 时 分 秒 都认）──
+     用「最后一个」而不是「第一个」：日期里不会出现这种形态，取最后一个只为兜住
+     「2026-09-25 14:30」里那个 14:30 不与日期数字混淆。 */
+  var h = 0, mi = 0, sec = 0, dp = s, m, last = null;
+  /* 秒位写成 `(\d{1,2})?`：这样「14点30分」末尾那个**没有数字的「分」**也能被吃掉，
+     否则它会残留在日期串里（dp = "分"）⟹ 整句认不出 */
+  var TRE = /(\d{1,2})\s*[:点时]\s*(\d{1,2})(?:\s*[:分]\s*(\d{1,2})?)?\s*秒?/g;
+  while ((m = TRE.exec(s))) last = m;               // 循环结束时 m 必为 null
+  if (last) {
+    h = +last[1]; mi = +last[2]; sec = last[3] ? +last[3] : 0;
+    dp = (s.slice(0, last.index) + ' ' + s.slice(last.index + last[0].length)).trim();
+  } else if ((m = s.match(/(?:^|\s)(\d{2})(\d{2})(?=\s|$)/))) {   // 1430（**4 位数字恒为时分**；月日请带分隔符）
+    h = +m[1]; mi = +m[2];
+    dp = (s.slice(0, m.index) + ' ' + s.slice(m.index + m[0].length)).trim();
+  }
+  var gotTime = !!last || !!m;
+  if (!(h >= 0 && h <= 23) || !(mi >= 0 && mi <= 59) || !(sec >= 0 && sec <= 59)) return null;
+
+  /* ── ② 日期：剥掉时间后剩下的那一截 ──
+     ⚠ **先判中文相对写法，再做分隔符归一化**：归一化会把「年月」变成 '-'，
+       若先归一化，「2个月后」就变成「2个-后」、再也认不出来（负数偏移的 '-' 同理会被剥掉）。 */
+  var b = new Date(nowTime()), y = b.getFullYear(), mo = b.getMonth() + 1, d = b.getDate(), p;
+  if ((p = dp.match(/^(\d{1,2})\s*[日号]$/))) {                    // 25日 / 25号 → 本月那一天
+    d = +p[1]; dp = '';
+  }
+  if (Object.prototype.hasOwnProperty.call(SEEK_REL, dp)) {        // 今天 / 明天 / 前天…
+    b.setDate(b.getDate() + SEEK_REL[dp]);
+    y = b.getFullYear(); mo = b.getMonth() + 1; d = b.getDate();
+  } else if ((p = dp.match(/^(下|本|这)?\s*(?:星期|周|礼拜)\s*([一二三四五六日天末1-7])$/))) {
+    var diff = (SEEK_DOW[p[2]] - b.getDay() + 7) % 7;
+    if (p[1] === '下') diff = (diff === 0 ? 7 : diff + 7);          // 下周六 = 再下一周的那天
+    var cw = new Date(b.getFullYear(), b.getMonth(), b.getDate() + diff, h, mi, sec, 0);
+    /* 没写「本/下」= **即将到来**的那一天：若就是今天且时刻已过，顺延一周 */
+    if (p[1] !== '本' && p[1] !== '这' && diff === 0 && cw.getTime() <= nowTime()) cw.setDate(cw.getDate() + 7);
+    y = cw.getFullYear(); mo = cw.getMonth() + 1; d = cw.getDate();
+  } else if ((p = dp.match(/^([+-]?\d{1,4})\s*个?\s*(天|日|周|星期|礼拜|月|年)(?:\s*之?\s*(后|前))?$/))) {
+    var n = +p[1], u = p[2];
+    /* 写了「后/前」就按它定方向；没写就按数字自带符号（+3天 = 3天后，-2天 = 2天前） */
+    var off = p[3] ? Math.abs(n) * (p[3] === '前' ? -1 : 1) : n;
+    if (u === '月') b.setMonth(b.getMonth() + off);
+    else if (u === '年') b.setFullYear(b.getFullYear() + off);
+    else b.setDate(b.getDate() + off * ((u === '周' || u === '星期' || u === '礼拜') ? 7 : 1));
+    y = b.getFullYear(); mo = b.getMonth() + 1; d = b.getDate();
+  } else {
+    /* 走到这里才是**纯数字日期**：统一把 年月日 / - / . / T 归一成 '-' 与空格再判 */
+    dp = dp.replace(/[T]/g, ' ').replace(/[年月\/\.]/g, '-').replace(/[日号]/g, ' ')
+           .replace(/\s+/g, ' ').replace(/-+$/, '').trim();
+    if ((p = dp.match(/^(\d{4})-(\d{1,2})(?:-(\d{1,2}))?$/))) {        // 2026-09-25 / 2026-09
+      y = +p[1]; mo = +p[2]; d = p[3] ? +p[3] : 1;
+    } else if ((p = dp.match(/^(\d{1,2})-(\d{1,2})-(\d{4})$/))) {      // 09/25/2026（美式）
+      mo = +p[1]; d = +p[2]; y = +p[3];
+    } else if ((p = dp.match(/^(\d{1,2})-(\d{1,2})$/))) {              // 9-25（今年）
+      mo = +p[1]; d = +p[2];
+    } else if ((p = dp.match(/^(\d{4})(\d{2})(\d{2})$/))) {             // 20260925
+      y = +p[1]; mo = +p[2]; d = +p[3];
+    } else if (gotTime && (p = dp.match(/^(\d{4})$/))) {                // 0925 14:30（已有时刻 → 月日）
+      mo = +p[1].slice(0, 2); d = +p[1].slice(2);
+    } else if ((p = dp.match(/^(\d{1,2})$/))) {
+      /* 单独一个数字：没写时刻且 ≤23 = 「点」（14 → 14:00）；否则 = 那一天（14 14:30 → 14号） */
+      if (!gotTime && +p[1] <= 23) { h = +p[1]; mi = 0; sec = 0; }
+      else d = +p[1];
+    } else if (dp !== '') return null;                                  // 认不出 → 不猜
+  }
+
+  var t = new Date(y, mo - 1, d, h, mi, sec, 0);
+  /* 2 月 30 号这类「不存在的日子」会被 Date 静默滚到下个月 ⟹ 显式拒绝 */
+  if (t.getMonth() !== mo - 1 || t.getDate() !== d) return null;
+  return isFinite(t.getTime()) ? t.getTime() : null;
+}
+/* 拨到目标时刻：先冻结（轮盘停转），再交给帧循环把时间推过去 */
+function seekTo(target){
+  if (!isFinite(target)) return false;
+  var from = nowTime();
+  setFrozen(true);                       // 搜索即暂停
+  timeOffset = from - frozenAt;          // 冻结点对齐：拨之前先保证「此刻」不跳
+  seekAnim = { from:from, to:target, t0:performance.now(), dur:SEEK_DUR };
+  return true;
+}
+/* 回到此刻：offset 归零 + 继续走时 */
+function backToNow(){
+  seekAnim = null; timeOffset = 0;
+  setFrozen(false);
+}
+function seekTip(msg, isErr){
+  seekTipEl.textContent = msg;
+  seekTipEl.className = 'on' + (isErr ? ' err' : '');
+  clearTimeout(_seekTipT);
+  _seekTipT = setTimeout(function(){ seekTipEl.className = ''; }, isErr ? 2600 : 2200);
+}
+/* 静默读数：placeholder = 当前（或已拨到的）时:分；已拨离此刻时整框描 accent 边 */
+function updateSeekPlaceholder(){
+  var d = new Date(nowTime()), s = pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  if (s !== _seekPlc) { _seekPlc = s; seekInput.placeholder = s; }
+  var on = (timeOffset !== 0 || !!seekAnim);
+  if (on !== _seekOn) { _seekOn = on; seekEl.classList.toggle('on', on); }
+}
+function doSeek(){
+  var raw = seekInput.value.replace(/\s+/g, ' ').trim();
+  if (!raw) { backToNow(); seekTip('已回到此刻', false); return; }
+  var t = parseSeekTime(raw);
+  if (t == null) { seekTip('认不出，试 14:30 · 9-25 14:30 · 3天后 14:30 · 周六 14:30', true); return; }
+  if (!seekTo(t)) return;
+  var d = new Date(t), b = new Date(Date.now());
+  /* 提示里的日期前缀：同年同月同日不写；同年写「MM-DD」；跨年带上年 */
+  var sameD = d.getFullYear() === b.getFullYear() && d.getMonth() === b.getMonth() && d.getDate() === b.getDate();
+  var pre = sameD ? '' : (d.getFullYear() === b.getFullYear() ? '' : d.getFullYear() + '-') +
+                         pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ';
+  seekTip('已拨到 ' + pre + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ' · Esc 回此刻', false);
+}
+seekBtn.addEventListener('click', function(){ doSeek(); });
+/* 点框内空白处（圆角、内边距）也进输入态 —— 整只框就是搜索入口 */
+seekEl.addEventListener('click', function(e){
+  if (e.target === seekBtn || seekBtn.contains(e.target)) return;
+  seekInput.focus();
+});
+seekInput.addEventListener('keydown', function(e){
+  if (e.key === 'Enter') { e.preventDefault(); doSeek(); }
+  else if (e.key === 'Escape') { e.preventDefault(); backToNow(); seekInput.value = ''; seekInput.blur(); }
+  e.stopPropagation();                 // 输入框内的按键不外传（空格不再触发全局暂停）
+});
+updateSeekPlaceholder();               // 首帧之前先把读数填上
+
+/* 启动：先恢复上次设置，再出首帧 */
+var _cfg = loadCfg();
+/* 恢复**自建字段的定义**（必须最先：它们要先挂进 CUSTOM_FIELD_DEFS，下面的 custom / vis / hs 才对得上） */
+if (_cfg.uf && _cfg.uf.length) {
+  for (var ufi = 0; ufi < _cfg.uf.length; ufi++) { USER_FIELDS.push(_cfg.uf[ufi]); addUserField(_cfg.uf[ufi], true); }
+  buildLayers();
+}
+/* 恢复自定义字段 —— **必须**在 vis / hs 之前：那两个数组**按下标**与 LAYER_CONFIG 一一对应，
+   先把层补回去，长度才对得上（对不上时那两处会整段跳过 ⟹ 用户的显隐 / 砖高设置会被丢弃）。 */
+if (_cfg.custom && _cfg.custom.length) {
+  for (var xi = 0; xi < _cfg.custom.length; xi++) addCustomField(_cfg.custom[xi], true);
+  buildLayers();
+}
+if (_cfg.vis && _cfg.vis.length === LAYER_CONFIG.length) {
+  for (var ci = 0; ci < LAYER_CONFIG.length; ci++) LAYER_CONFIG[ci].visible = !!_cfg.vis[ci];
+  buildLayers();
+}
+/* 恢复拖拽改过的砖高（逐层夹到 [下限, 砖宽×0.9]，保证宽 > 高） */
+if (_cfg.hs && _cfg.hs.length === LAYER_CONFIG.length) {
+  for (var hi = 0; hi < LAYER_CONFIG.length; hi++) {
+    var hv = +_cfg.hs[hi];
+    if (isFinite(hv) && hv > 0) LAYER_CONFIG[hi].h = clampLayerH(LAYER_CONFIG[hi], hv);
+  }
+  buildLayers();
+}
+/* 恢复拖拽改过的环厚（按「历法:单位」key，夹到 [0.02, 6]；绘制时再夹「6 × 基准厚度」上限） */
+if (_cfg.rs && typeof _cfg.rs === 'object') {
+  for (var rk in _cfg.rs) {
+    var rv = +_cfg.rs[rk];
+    if (isFinite(rv) && rv > 0) DIAL.scales[rk] = clamp(rv, 0.02, 6);
+  }
+}
+/* 恢复表盘整体缩放（每帧再按「中心圆不溢出屏幕」夹一次） */
+if (isFinite(+_cfg.z) && +_cfg.z > 0) DIAL.zoom = clamp(+_cfg.z, DIAL_ZOOM_MIN, DIAL_ZOOM_MAX);
+/* 恢复「外缘那一圈」（基准半径的几倍，拖最外缘手柄的成果，不受 zoom 上下限约束）。
+   老配置里存的是像素 —— 先记下来，等首帧算出基准半径后在 dialLayout 里换算成倍数。 */
+if (isFinite(+_cfg.rimK)) DIAL.rimK = +_cfg.rimK;
+else if (isFinite(+_cfg.rim)) DIAL._rimPx = +_cfg.rim;
+/* 恢复拖拽过的圆心位置（归一化比例，dialLayout 里再 clamp 回屏内） */
+if (_cfg.cnx != null && _cfg.cny != null && isFinite(+_cfg.cnx) && isFinite(+_cfg.cny)) {
+  DIAL.userNx = clamp(+_cfg.cnx, 0, 1);
+  DIAL.userNy = clamp(+_cfg.cny, 0, 1);
+}
+/* 中心圆不再单独记忆：它就是「铺完各环后剩下的那块半径」，
+   上面恢复各环厚度之后它会自动跟着还原（老配置里的中心圆大小字段就此作废）。 */
+renderFields();
+if (_cfg.theme === 'dark' || _cfg.theme === 'light') setTheme(_cfg.theme);
+/* 旧配置里存过「日 / 月」视图（2026-09-13 已移除）⟹ 一律回落到「年」。
+   ⚠ **一次性迁移**（2026-09-25 默认视图改轮盘）：老配置里已经存着 `view`，
+     它会被优先采用 ⟹ 改默认值对老用户等于「没生效」。所以凡是**没打过 dvy 标记**的配置
+     （= 这次改动之前写下的），本次一律强制落到轮盘；落盘时 saveCfg 会带上 dvy:1，
+     之后就完全按用户自己的选择走（手动切回流视会存 view:'wall'，下次打开仍是流视）。 */
+var v0 = (_cfg.view === 'day' || _cfg.view === 'month') ? 'year' : _cfg.view;
+if (!_cfg.dvy) v0 = 'year';
+setView(VIEW_TIP[v0] ? v0 : 'year');          // 没有历史配置时 = 轮盘（与 viewMode 默认值一致）
+if (_cfg.dir === -1 || _cfg.dir === 1) setDir(_cfg.dir);
+setFrozen(false);                       // 初始化暂停按钮的图标与状态
+if (_cfg.bg) { document.getElementById('bgUrl').value = _cfg.bg; setUserBg(_cfg.bg); }
+
+var chk = lunarSelfCheck();
+if (!chk.ok) console.warn('[天时] 农历表自检未通过：', chk.warn);
+else if (chk.warn.length) console.info('[天时] 农历表自检通过（含提醒）：', chk.warn);
+resize();
+requestAnimationFrame(frame);
+window.__tianshi = {
+  LAYERS:LAYERS, lunarSelfCheck:lunarSelfCheck, brickText:brickText, lunarCalcByTime:lunarCalcByTime,
+  stats:function(){ return { fps:fps, bricks:lastBrickCount, S:S }; }
+};
+</script>
+</body>
+</html>

@@ -1,0 +1,1592 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>亚马逊 · 当日销量监测与安全检查</title>
+<style>
+:root{
+  --bg:#04080f;
+  --panel:rgba(11,23,42,.78);
+  --panel-2:rgba(15,31,55,.9);
+  --line:rgba(56,160,255,.16);
+  --line-2:rgba(56,160,255,.30);
+  --t1:#e8f3ff;
+  --t2:#a4bed8;
+  --t3:#7f9db9;
+  --cy:#38bdf8;
+  --cy-2:#22d3ee;
+  --am:#f5a524;
+  --rd:#ff6b6b;
+  --gn:#3ddc97;
+  --vi:#8b8cf0;
+  --num:"Cascadia Mono",ui-monospace,Consolas,"Courier New",monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:var(--bg);overflow:hidden}
+body{font-family:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  color:var(--t1);-webkit-font-smoothing:antialiased}
+#stage{
+  position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;
+  background:
+    radial-gradient(940px 560px at 4% -8%,rgba(34,211,238,.13),transparent 60%),
+    radial-gradient(1180px 700px at 96% 112%,rgba(56,120,255,.14),transparent 62%),
+    var(--bg);
+  display:grid;
+  grid-template-rows:62px 120px 1fr 300px 14px;
+  gap:15px 12px;
+  padding:14px 16px 10px;
+}
+#stage::before{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background-image:linear-gradient(rgba(56,160,255,.045) 1px,transparent 1px),
+                   linear-gradient(90deg,rgba(56,160,255,.045) 1px,transparent 1px);
+  background-size:60px 60px;
+  mask-image:radial-gradient(circle at 50% 42%,rgba(0,0,0,.9),transparent 78%);
+}
+
+/* ══════════ header ══════════ */
+.hd{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:16px;
+  position:relative;z-index:2;min-width:0}
+.hd-l{display:flex;align-items:center;gap:11px;font-size:13.5px;color:var(--t3);
+  min-width:0;white-space:nowrap}
+.hd-l .live{display:inline-flex;align-items:center;gap:6px;color:#7ef0b4;
+  font-size:12px;letter-spacing:.1em;font-family:var(--num)}
+.hd-l .live::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--gn);
+  box-shadow:0 0 9px var(--gn);animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.8)}}
+.hd-l b{color:var(--t2);font-family:var(--num);font-weight:500;letter-spacing:.02em;font-size:13px}
+.hd-l .src{margin-left:4px;padding-left:12px;border-left:1px solid var(--line-2);
+  overflow:hidden;text-overflow:ellipsis;font-size:12.5px}
+.btn-ghost{font-size:13px;color:var(--t2);background:rgba(56,160,255,.08);
+  border:1px solid var(--line-2);padding:4px 12px;border-radius:3px;cursor:pointer;
+  font-family:inherit;letter-spacing:.04em;white-space:nowrap;flex:0 0 auto}
+.btn-ghost:hover{color:var(--cy);border-color:var(--cy)}
+.title-wrap{display:flex;align-items:center;gap:12px;justify-self:center;min-width:0}
+.ribbon{position:relative;display:inline-flex;flex-direction:column;align-items:center;gap:2px;
+  padding:5px 56px 10px;white-space:nowrap;
+  clip-path:polygon(18px 0,calc(100% - 18px) 0,100% 50%,calc(100% - 18px) 100%,18px 100%,0 50%);
+  background:linear-gradient(180deg,rgba(56,180,255,.20),rgba(20,60,110,.45))}
+.ribbon::after{content:"";position:absolute;inset:1px;
+  clip-path:polygon(18px 0,calc(100% - 18px) 0,100% 50%,calc(100% - 18px) 100%,18px 100%,0 50%);
+  background:linear-gradient(180deg,rgba(4,10,20,.55),rgba(6,16,32,.85))}
+.ribbon .rb-t{position:relative;z-index:2;font-size:22px;letter-spacing:.09em;color:#dff3ff;
+  font-weight:600;line-height:1.2;
+  text-shadow:0 0 16px rgba(56,189,248,.7),0 0 34px rgba(56,189,248,.3)}
+/* 标题下面这行是整块屏的「一句话答案」—— 没有它，人扫到中间只看见一个名字，
+   还得自己往下找今天到底好不好 */
+/* 这行是「一句话答案」。给足 line-height 和底部内距 —— clip-path 会沿 y=100% 切，
+   文字只要溢出边界就整条被削掉下半截（第一版就栽在这，第二行只剩上半）。 */
+.ribbon .rb-s{position:relative;z-index:2;font-size:12px;letter-spacing:.035em;
+  color:#8dc2e2;font-family:var(--num);line-height:1.4;white-space:nowrap;
+  text-shadow:0 0 12px rgba(56,189,248,.35)}
+.ribbon .rb-s b{color:#bfe7ff;font-weight:500}
+.ribbon .rb-s i{font-style:normal;color:#ff9d9d}
+.ribbon .rb-s u{text-decoration:none;color:#7ef0b4}
+.tick{flex:0 0 84px;height:1px;background:linear-gradient(90deg,transparent,rgba(56,189,248,.55))}
+.tick.r{background:linear-gradient(270deg,transparent,rgba(56,189,248,.55))}
+.nav{display:flex;gap:6px;justify-self:end;flex:0 0 auto}
+.nav button{font-size:13.5px;color:var(--t3);background:rgba(10,22,40,.7);
+  border:1px solid var(--line);padding:6px 13px;border-radius:3px;cursor:pointer;
+  font-family:inherit;letter-spacing:.05em;white-space:nowrap;transition:all .18s ease}
+.nav button:hover{color:var(--t1)}
+.nav button.on{display:inline-flex;align-items:center;gap:6px;color:#bfe7ff;
+  background:rgba(56,189,248,.13);border-color:rgba(56,189,248,.5);
+  box-shadow:inset 0 0 14px rgba(56,189,248,.10)}
+.nav button.on::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--cy);
+  box-shadow:0 0 7px var(--cy);flex:0 0 auto}
+
+/* ══════════ panel ══════════ */
+.panel{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:4px;
+  padding:12px 14px;display:flex;flex-direction:column;min-height:0;overflow:hidden;
+  transition:border-color .3s,box-shadow .3s,opacity .3s}
+.panel::before,.panel::after{content:"";position:absolute;width:9px;height:9px;
+  border:1px solid rgba(56,189,248,.7)}
+.panel::before{left:-1px;top:-1px;border-right:0;border-bottom:0}
+.panel::after{right:-1px;bottom:-1px;border-left:0;border-top:0}
+.ph{display:flex;align-items:center;justify-content:space-between;gap:10px;flex:0 0 auto;margin-bottom:8px}
+.ph h2{font-size:13px;font-weight:600;letter-spacing:.06em;color:#dceefc;display:flex;
+  align-items:center;gap:7px;white-space:nowrap;min-width:0}
+.ph h2::before{content:"";width:3px;height:12px;
+  background:linear-gradient(180deg,var(--cy),transparent);box-shadow:0 0 8px var(--cy)}
+.ph .idx{font-family:var(--num);font-size:11.5px;color:var(--cy);opacity:.75;letter-spacing:.06em}
+.ph .meta{font-size:12px;color:var(--t3);font-family:var(--num);letter-spacing:.02em;white-space:nowrap}
+.ph-r{display:flex;align-items:center;gap:11px;flex:0 0 auto}
+.ph-r .meta{color:#435e77}
+/* 底部三块等重，眼睛不知道该先看哪块 —— 用一枚状态徽标回答「这块有没有火」 */
+.bdg{display:none;font-size:10.5px;letter-spacing:.04em;padding:1px 6px;border-radius:2px;
+  font-weight:500;font-family:var(--num);white-space:nowrap}
+.bdg.on{display:inline-block}
+.bdg.rd{color:#ff9d9d;background:rgba(255,107,107,.14);box-shadow:inset 0 0 0 1px rgba(255,107,107,.32)}
+.bdg.am{color:#ffc861;background:rgba(245,165,36,.12);box-shadow:inset 0 0 0 1px rgba(245,165,36,.30)}
+.bdg.gn{color:#7ef0b4;background:rgba(61,220,151,.10);box-shadow:inset 0 0 0 1px rgba(61,220,151,.26)}
+
+/* 焦点模式：突出某一侧，其余退后 */
+/* 刷新时全体压亮一档再回来，比数字跳变更容易被感知 */
+#stage.refreshing .panel,#stage.refreshing .kpi{opacity:.42;transition:opacity .2s ease}
+
+#stage.focus-sales .panel.safety,
+#stage.focus-safety .panel.sales,
+#stage.focus-sales .kpi.safety,
+#stage.focus-safety .kpi.sales{opacity:.34;filter:saturate(.5)}
+#stage.focus-sales .panel.sales,
+#stage.focus-safety .panel.safety{border-color:rgba(56,189,248,.55);
+  box-shadow:0 0 0 1px rgba(56,189,248,.18),0 0 26px rgba(56,189,248,.13)}
+
+/* ══════════ KPI ══════════ */
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.kpi{position:relative;background:linear-gradient(180deg,rgba(16,34,58,.9),rgba(9,18,32,.92));
+  border:1px solid var(--line);border-radius:4px;padding:11px 13px 10px;overflow:hidden;
+  display:grid;grid-template-columns:minmax(0,1fr) 132px;gap:8px;align-items:center;
+  transition:opacity .3s,filter .3s}
+.kpi::before{content:"";position:absolute;left:0;top:0;width:100%;height:2px;
+  background:linear-gradient(90deg,transparent,rgba(56,189,248,.85),transparent)}
+.kpi-main{display:flex;flex-direction:column;min-width:0}
+.kpi .lab{font-size:13px;color:var(--t2);letter-spacing:.06em;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.kpi .lab .tag{font-size:10.5px;letter-spacing:.06em;padding:1px 4px;border-radius:2px;
+  margin-left:5px;vertical-align:1px}
+.kpi .en{font-size:11px;color:var(--t3);letter-spacing:.16em;margin-top:2px;white-space:nowrap}
+.kpi .main{margin-top:5px;display:flex;align-items:baseline;gap:5px;min-width:0}
+.kpi .num{font-family:var(--num);font-size:30px;font-weight:600;line-height:1;color:#fff;
+  font-variant-numeric:tabular-nums;text-shadow:0 0 18px rgba(56,189,248,.35)}
+.kpi .unit{font-size:12px;color:var(--t3);white-space:nowrap}
+.kpi .sub{margin-top:6px;display:flex;align-items:center;gap:7px;font-size:12px;
+  color:var(--t3);white-space:nowrap;overflow:hidden}
+.kpi .sub i{font-style:normal;font-family:var(--num);color:var(--t2)}
+.kpi .sub .up{color:var(--gn)}
+.kpi .sub .down{color:var(--rd)}
+.kpi .sub .sp{width:1px;height:9px;background:var(--line-2);flex:0 0 auto}
+.kpi-side{display:flex;flex-direction:column;align-items:flex-end;justify-content:center;gap:6px}
+.kpi .spark{width:132px;height:44px;display:block;opacity:.95}
+.kpi .badge{font-size:10.5px;letter-spacing:.04em;white-space:nowrap;padding:1px 5px;border-radius:2px}
+.kpi.k1{border-color:rgba(56,189,248,.32)}
+.kpi.k1 .num{font-size:33px}
+.kpi.k2 .spark{opacity:.85}
+.kpi.k3 .spark{opacity:.7}
+.kpi.k3::before{background:linear-gradient(90deg,transparent,rgba(139,140,240,.9),transparent)}
+.kpi.k4::before{background:linear-gradient(90deg,transparent,rgba(255,107,107,.9),transparent)}
+.kpi.k4{border-color:rgba(255,107,107,.28)}
+.kpi.k4 .num{color:#ffd9d9;text-shadow:0 0 20px rgba(255,107,107,.45)}
+
+/* 进度条（KPI 内） */
+.pg{width:100%;height:3px;border-radius:2px;background:rgba(56,160,255,.14);
+  position:relative;overflow:hidden;margin-top:7px}
+.pg i{position:absolute;left:0;top:0;bottom:0;border-radius:2px;
+  background:linear-gradient(90deg,rgba(56,189,248,.5),var(--cy));
+  transition:width .9s cubic-bezier(.16,1,.3,1)}
+.pg b{position:absolute;top:-2px;bottom:-2px;width:1px;background:rgba(245,165,36,.85)}
+
+/* ══════════ mid ══════════ */
+.mid{display:grid;grid-template-columns:374px 1fr 398px;gap:12px;min-height:0}
+.mid-l,.mid-r{display:grid;grid-template-rows:1fr 1fr;gap:12px;min-height:0}
+.foot{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;min-height:0}
+
+/* ── 01 累计曲线 ── */
+.cv{flex:1;min-height:0;position:relative}
+.cv svg{display:block;width:100%;height:100%;overflow:visible}
+.curve-legend{display:flex;gap:12px;font-size:11.5px;color:var(--t3);margin-top:2px;
+  align-items:center;flex-wrap:wrap}
+.curve-legend span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.curve-legend i{width:12px;height:2px;border-radius:1px;display:inline-block}
+.curve-legend i.dash{background:repeating-linear-gradient(90deg,rgba(147,176,204,.8) 0 3px,transparent 3px 5px)}
+
+/* ── 02 ASIN 排行 ── */
+.arows{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:space-around;gap:2px}
+.arow{display:grid;grid-template-columns:16px 1fr 74px 58px;gap:9px;align-items:center;
+  height:36px;font-size:12.5px;position:relative;cursor:pointer}
+.arow .rk{font-family:var(--num);font-size:11.5px;color:var(--t3)}
+.arow .nm{min-width:0;overflow:hidden}
+.arow .nm b{display:block;font-size:12.5px;color:#d8ebfa;font-weight:500;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.arow .bar{display:block;height:5px;border-radius:2px;background:rgba(56,160,255,.10);margin-top:4px;
+  position:relative;overflow:visible}
+.arow .bar i{position:absolute;left:0;top:0;bottom:0;border-radius:2px;
+  background:linear-gradient(90deg,rgba(56,189,248,.55),rgba(34,211,238,.95));
+  width:0;transition:width .8s cubic-bezier(.16,1,.3,1)}
+.arow .bar b{position:absolute;top:-3px;bottom:-3px;width:1px;background:rgba(245,165,36,.7)}
+.arow.ready .bar i{width:var(--w)}
+.arow .vv{text-align:right;font-family:var(--num);font-size:13px;color:#e8f3ff}
+.arow .pp{text-align:right;font-family:var(--num);font-size:12px}
+.arow .pp.lag{color:var(--am)}
+.arow .pp.ok{color:var(--gn)}
+.arow:hover .nm b{color:#fff}
+.arow.lead .bar i{background:linear-gradient(90deg,rgba(56,189,248,.9),#8be9ff)}
+
+/* ── 03 hero 风险清单 ── */
+/* 🔴 主角不能靠「更暗」浮起来。深色屏上更暗 = 后退，原来 .90 比两侧 .78 还黑，
+   整块最重要的面板反倒陷进背景里。改成「比两侧亮一档 + 左侧 2px 光条 + 外发光」。 */
+.panel.risk{
+  background:
+    linear-gradient(90deg,rgba(56,189,248,.55) 0 2px,transparent 2px),
+    linear-gradient(180deg,rgba(18,40,66,.94) 0%,rgba(10,22,38,.97) 38%,rgba(9,19,33,.97) 100%);
+  border-color:rgba(56,189,248,.34);
+  box-shadow:0 0 0 1px rgba(56,189,248,.08),0 0 32px rgba(56,150,255,.10),
+             inset 0 1px 0 rgba(140,220,255,.09);
+  padding:0;display:grid;grid-template-rows:auto auto minmax(0,1fr)}
+.risk-top{display:flex;align-items:center;gap:10px;padding:8px 14px 6px;position:relative}
+.risk-top::before{content:"";position:absolute;left:0;right:0;top:0;bottom:-30px;z-index:-1;
+  pointer-events:none;
+  background:linear-gradient(180deg,rgba(10,26,45,.96) 0%,rgba(10,26,45,.88) 46%,
+    rgba(10,26,45,.48) 76%,rgba(10,26,45,0) 100%)}
+.risk-top .hx{font-family:var(--num);font-size:10.5px;letter-spacing:.04em;line-height:1.25;
+  flex:0 0 auto;color:rgba(120,200,245,.85);background:rgba(56,189,248,.07);
+  border:1px solid rgba(56,189,248,.22);border-radius:1px;padding:1px 4px}
+.risk-top .rt{font-size:13.5px;color:#dceefc;letter-spacing:.1em;white-space:nowrap}
+.risk-top .rl{flex:1;height:1px;min-width:12px;
+  background:linear-gradient(90deg,rgba(255,107,107,.45),transparent)}
+.risk-top .rm{font-size:11.5px;color:var(--t3);font-family:var(--num);letter-spacing:.04em;
+  white-space:nowrap;flex:0 0 auto}
+
+.risk-sum{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;margin:0 12px;
+  border:1px solid var(--line);border-radius:3px;overflow:hidden;
+  background:rgba(56,160,255,.12)}
+.rs{background:rgba(9,18,32,.94);padding:5px 10px 6px;display:flex;flex-direction:column;gap:1px}
+.rs .k{font-size:11px;color:var(--t3);letter-spacing:.08em;display:flex;align-items:center;gap:5px}
+.rs .k i{width:5px;height:5px;border-radius:50%;flex:0 0 auto}
+.rs .v{font-family:var(--num);font-size:18px;font-weight:600;line-height:1.1;color:#fff}
+.rs .v small{font-size:11.5px;color:var(--t3);font-weight:400;margin-left:3px}
+.rs.p0 .v{color:#ff8b8b}
+.rs.p0 .k i{background:var(--rd);box-shadow:0 0 7px var(--rd)}
+.rs.p1 .v{color:#ffc861}
+.rs.p1 .k i{background:var(--am);box-shadow:0 0 7px var(--am)}
+.rs.p2 .v{color:#a8c8e6}
+.rs.p2 .k i{background:#7f9db9}
+.rs.loss .v{color:#ff8b8b}
+.rs.zero .v{color:var(--gn);opacity:.75}
+.rs.zero .k i{background:var(--gn);box-shadow:0 0 7px var(--gn)}
+
+.risk-list{flex:1;min-height:0;overflow-y:auto;padding:7px 12px 8px;
+  display:flex;flex-direction:column;gap:4px}
+.risk-list::-webkit-scrollbar{width:6px;height:6px}
+.risk-list::-webkit-scrollbar-track{background:transparent}
+.risk-list::-webkit-scrollbar-thumb{background:rgba(56,189,248,.16);border-radius:3px}
+.risk-list::-webkit-scrollbar-thumb:hover{background:rgba(56,189,248,.42)}
+.risk-list{scrollbar-width:thin;scrollbar-color:rgba(56,189,248,.18) transparent}
+
+.ri{position:relative;border:1px solid var(--line);border-radius:3px;
+  background:rgba(13,26,45,.72);padding:5px 10px 5px 11px;
+  display:block;min-height:46px;flex:0 0 auto;cursor:pointer;
+  transition:background .2s,border-color .2s,opacity .3s}
+.ri-row{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;width:100%}
+/* 展开层：把「该做什么」变成「怎么做」—— 不展开就还是一张清单，点开才有操作 */
+.ri-more{max-height:0;opacity:0;overflow:hidden;
+  transition:max-height .34s cubic-bezier(.16,1,.3,1),opacity .22s ease,margin .3s}
+.ri.open{border-color:rgba(56,189,248,.42);background:rgba(18,36,60,.94)}
+.ri.open .ri-more{max-height:190px;opacity:1;margin-top:7px}
+.ri-more-in{padding-top:7px;border-top:1px dashed rgba(56,160,255,.18)}
+.rm-chain{font-size:12px;color:#8fb4d0;line-height:1.45;margin-bottom:7px}
+.rm-chain b{color:#ff9d9d;font-weight:500}
+.rm-chain em{font-style:normal;font-family:var(--num);font-size:10.5px;color:#7f9db9;
+  letter-spacing:.06em;margin-right:6px}
+.rm-steps{display:flex;flex-direction:column;gap:4px;margin-bottom:8px}
+.rm-s{display:grid;grid-template-columns:18px 1fr;gap:7px;align-items:baseline;
+  font-size:12px;color:var(--t2);line-height:1.4}
+.rm-s b{font-family:var(--num);font-size:10.5px;color:#4d7fa3;font-weight:500;
+  border:1px solid rgba(56,160,255,.22);border-radius:2px;text-align:center;
+  line-height:1.5;padding:0 1px}
+.rm-body{display:grid;grid-template-columns:1fr 236px;gap:22px;margin-bottom:9px}
+.rm-right{border-left:1px dashed rgba(56,160,255,.16);padding-left:16px}
+.rm-k{font-size:10.5px;letter-spacing:.1em;color:var(--t3);margin-bottom:5px}
+.rm-ev{font-size:11.5px;color:#7fa3bf;font-family:var(--num);line-height:1.75;white-space:nowrap}
+.rm-ev::before{content:"·";margin-right:6px;color:#3d5f7d}
+.rm-foot{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.rm-foot .who{font-size:11px;color:var(--t3);font-family:var(--num)}
+.rm-done{font-family:inherit;font-size:12px;color:#bfe7ff;cursor:pointer;
+  background:rgba(56,189,248,.12);border:1px solid rgba(56,189,248,.4);
+  border-radius:3px;padding:3px 12px;letter-spacing:.04em;transition:all .2s}
+.rm-done:hover{background:rgba(56,189,248,.24);border-color:var(--cy)}
+.rm-done.ok{color:#7ef0b4;background:rgba(61,220,151,.12);
+  border-color:rgba(61,220,151,.42);cursor:default}
+/* 展开时的「手风琴」：其余条目折成单行标题。
+   否则一条展开 190px，8 条列表要滚两屏，操作动线反而变长。 */
+.risk-list.has-open .ri:not(.open):not(.compact){min-height:0;padding-top:4px;padding-bottom:4px}
+.risk-list.has-open .ri:not(.open):not(.compact) .ri-ds{display:none}
+.risk-list.has-open .ri:not(.open):not(.compact) .ri-hd{margin-bottom:0}
+.risk-list.has-open .ri:not(.open):not(.compact) .ri-amt{font-size:12.5px}
+.risk-list.has-open .ri:not(.open):not(.compact) .ri-rt span[style]{display:none}
+/* 已处理：色条退成灰蓝、整体降饱和，但保留痕迹（不是删掉） */
+.ri.done{opacity:.62;filter:saturate(.55)}
+.ri.done::before{background:linear-gradient(180deg,#3ddc97,#2c6e52)!important}
+.ri.done .ri-lv{background:rgba(61,220,151,.14)!important;color:#7ef0b4!important;
+  border-color:rgba(61,220,151,.32)!important}
+.ri:hover{background:rgba(20,38,63,.9);border-color:rgba(56,189,248,.34)}
+.ri::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;border-radius:3px 0 0 3px}
+.ri.p0::before{background:linear-gradient(180deg,#ff6b6b,#c0392b)}
+.ri.p1::before{background:linear-gradient(180deg,#f5a524,#b97700)}
+.ri.p2::before{background:linear-gradient(180deg,#7f9db9,#3a5570)}
+.ri.p0{background:linear-gradient(90deg,rgba(255,107,107,.10),rgba(13,26,45,.75) 34%)}
+.ri-hd{display:flex;align-items:center;gap:7px;min-width:0;margin-bottom:3px}
+.ri-lv{font-family:var(--num);font-size:10.5px;font-weight:700;letter-spacing:.04em;
+  padding:1px 4px;border-radius:2px;flex:0 0 auto;min-width:36px;text-align:center}
+.ri.p0 .ri-lv{background:rgba(255,107,107,.18);color:#ff9d9d;border:1px solid rgba(255,107,107,.4)}
+.ri.p1 .ri-lv{background:rgba(245,165,36,.14);color:#ffc861;border:1px solid rgba(245,165,36,.35)}
+.ri.p2 .ri-lv{background:rgba(91,122,153,.20);color:#a8c8e6;border:1px solid rgba(91,122,153,.4)}
+.ri-tt{font-size:13.5px;color:#e8f3ff;font-weight:500;white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis;min-width:0}
+.ri-tt em{font-style:normal;font-family:var(--num);font-size:12px;color:var(--t3);margin-left:6px}
+.ri-ds{font-size:12px;color:var(--t3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  line-height:1.3}
+.ri-ds b{color:var(--t2);font-weight:500}
+.ri-ds .act{color:#8fd8ff}
+.ri-rt{display:flex;flex-direction:column;align-items:flex-end;gap:2px;flex:0 0 auto;
+  min-width:126px;padding-left:14px;border-left:1px solid rgba(56,160,255,.10)}
+.ri-amt{font-family:var(--num);font-size:13px;color:#ffb3b3;white-space:nowrap}
+.ri-amt.sm{font-size:12.5px;color:var(--t2)}
+.ri-dl{font-size:11px;color:var(--t3);font-family:var(--num);white-space:nowrap}
+.ri-dl.urgent{color:#ff8b8b}
+.ri.compact{min-height:27px;display:grid;grid-template-columns:auto auto 1fr auto;
+  padding:3px 10px 3px 11px;cursor:default}
+.ri.compact .ri-tt{font-size:12.5px;color:#c6dcee;margin:0}
+.ri.compact .ri-ds2{font-size:12px;color:var(--t3);white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis;padding-left:10px;border-left:1px solid rgba(56,160,255,.12)}
+
+/* ══════════ 04 账号健康 ══════════
+   6 项指标排 2×3 宫格：数字优先，条只是辅助。
+   原来 6 条横排在 244px 里每行只有 32px，标签和条挤成一团，读不出重点。 */
+.hlth{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;
+  grid-template-rows:repeat(3,1fr);gap:6px 14px}
+.hcell{display:flex;flex-direction:column;justify-content:center;gap:3px;
+  padding-left:7px;border-left:2px solid transparent;min-width:0}
+.hcell.ok{border-left-color:rgba(61,220,151,.45)}
+.hcell.warn{border-left-color:rgba(245,165,36,.65)}
+.hcell.bad{border-left-color:rgba(255,107,107,.75)}
+.hc-top{display:flex;align-items:baseline;justify-content:space-between;gap:6px;
+  font-size:11.5px;color:var(--t2);white-space:nowrap;min-width:0}
+.hc-top u{text-decoration:none;font-family:var(--num);font-size:10.5px;color:#6f8ca8;
+  letter-spacing:.02em;flex:0 0 auto}
+.hc-v{font-family:var(--num);font-size:20px;font-weight:600;line-height:1;color:#fff;
+  font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.hc-v s{text-decoration:none;font-size:12px;font-weight:400;color:var(--t3);margin-left:3px}
+.hcell.ok .hc-v{color:var(--gn);text-shadow:0 0 14px rgba(61,220,151,.3)}
+.hcell.warn .hc-v{color:var(--am);text-shadow:0 0 14px rgba(245,165,36,.35)}
+.hcell.bad .hc-v{color:var(--rd)}
+.hc-bar{position:relative;height:3px;border-radius:2px;background:rgba(56,160,255,.11);
+  margin-top:1px}
+.hc-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:2px;width:0;
+  transition:width .9s cubic-bezier(.16,1,.3,1)}
+.hc-bar b{position:absolute;top:-2.5px;bottom:-2.5px;width:1.5px;background:rgba(245,165,36,.9);
+  border-radius:1px}
+
+/* ══════════ 05 来源结构 ══════════ */
+.stack{height:16px;border-radius:3px;overflow:hidden;display:flex;gap:1px;margin-bottom:10px}
+.stack i{height:100%;width:0;transition:width .9s cubic-bezier(.16,1,.3,1)}
+.srows{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:space-around}
+.srow{display:grid;grid-template-columns:auto 1fr auto auto;gap:9px;align-items:center;
+  font-size:12px;padding:2px 0}
+.srow .dot{width:7px;height:7px;border-radius:2px;flex:0 0 auto}
+.srow .nm{color:var(--t2);white-space:nowrap}
+.srow .vv{font-family:var(--num);font-size:12.5px;color:#e8f3ff;text-align:right}
+.srow .pc{font-family:var(--num);font-size:12px;color:var(--t3);text-align:right;width:38px}
+
+/* ══════════ 06 库存 ══════════ */
+.istock{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:space-around;
+  position:relative}
+.irow{display:grid;grid-template-columns:1fr 54px;gap:8px;align-items:center;
+  font-size:12px;position:relative;z-index:2}
+.irow .nm{min-width:0;overflow:hidden}
+.irow .nm b{font-size:12px;color:#cfe4f6;font-weight:400;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;display:block}
+.irow .bar{display:block;height:6px;border-radius:2px;background:rgba(56,160,255,.09);margin-top:4px;
+  position:relative;overflow:visible}
+.irow .bar i{position:absolute;left:0;top:0;bottom:0;border-radius:2px;width:0;
+  transition:width .8s cubic-bezier(.16,1,.3,1)}
+.irow .bar b{position:absolute;top:0;bottom:0;width:1px;background:rgba(245,165,36,.75);z-index:2}
+.irow .d{text-align:right;font-family:var(--num);font-size:13px}
+.irow .d small{font-size:10.5px;color:var(--t3);margin-left:2px}
+.irow.risk .d{color:var(--rd)}
+.irow.warn .d{color:var(--am)}
+.irow.safe .d{color:var(--gn)}
+.ithr{position:absolute;left:0;right:54px;bottom:-2px;font-size:10.5px;color:var(--t3);
+  font-family:var(--num);display:flex;justify-content:space-between;pointer-events:none}
+.itip{font-size:11px;color:var(--t3);margin-top:6px;display:flex;gap:12px;flex-wrap:wrap}
+.itip span{display:inline-flex;align-items:center;gap:4px}
+.itip i{width:10px;height:1.5px;background:rgba(245,165,36,.8);display:inline-block}
+
+/* ══════════ 07 Listing 巡检矩阵 ══════════ */
+.mtx{flex:1;min-height:0;display:flex;flex-direction:column;gap:0}
+.mtx-h,.mtx-r{display:grid;grid-template-columns:1fr repeat(5,38px);gap:2px;align-items:center}
+.mtx-h{padding-bottom:5px;border-bottom:1px solid var(--line);margin-bottom:3px}
+.mtx-h .c{font-size:10.5px;color:var(--t3);text-align:center;letter-spacing:.02em}
+.mtx-h .n{font-size:10.5px;color:var(--t3);letter-spacing:.08em}
+.mtx-b{flex:1;display:flex;flex-direction:column;justify-content:space-around;min-height:0}
+.mtx-r{font-size:12px;padding:1px 0}
+.mtx-r .n{color:#c6dcee;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:6px}
+.cell{height:17px;border-radius:2px;display:flex;align-items:center;justify-content:center;
+  font-family:var(--num);font-size:9.5px;letter-spacing:.02em}
+.cell.ok{background:rgba(61,220,151,.10);color:rgba(61,220,151,.55)}
+.cell.warn{background:rgba(245,165,36,.16);color:#ffc861;box-shadow:inset 0 0 0 1px rgba(245,165,36,.3)}
+.cell.bad{background:rgba(255,107,107,.20);color:#ff9d9d;box-shadow:inset 0 0 0 1px rgba(255,107,107,.45);
+  animation:blink 2.6s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.62}}
+.mtx-f{display:flex;gap:12px;font-size:10.5px;color:var(--t3);margin-top:5px;align-items:center}
+.mtx-f span{display:inline-flex;align-items:center;gap:4px}
+.mtx-f i{width:9px;height:9px;border-radius:2px;display:inline-block}
+
+/* ══════════ 08 广告 ══════════ */
+.adrows{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:space-around}
+.adrow{display:grid;grid-template-columns:1fr 66px 52px;gap:8px;align-items:center;font-size:12px;
+  padding:2px 0}
+.adrow .nm{min-width:0}
+.adrow .nm b{display:block;font-size:12px;color:#cfe4f6;font-weight:400;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.adrow .nm .bar{display:block;height:4px;border-radius:2px;background:rgba(56,160,255,.09);margin-top:4px;
+  position:relative;overflow:visible}
+.adrow .nm .bar i{position:absolute;left:0;top:0;bottom:0;border-radius:2px;width:0;
+  transition:width .8s cubic-bezier(.16,1,.3,1)}
+.adrow .nm .bar b{position:absolute;top:-3px;bottom:-3px;width:1px;background:rgba(245,165,36,.8)}
+.adrow .sp{text-align:right;font-family:var(--num);font-size:12px;color:var(--t2)}
+.adrow .ac{text-align:right;font-family:var(--num);font-size:13.5px;font-weight:600}
+.adrow.over .ac{color:var(--rd)}
+.adrow.under .ac{color:var(--gn)}
+.adfoot{display:flex;justify-content:space-between;align-items:center;font-size:11.5px;
+  color:var(--t3);border-top:1px solid var(--line);padding-top:6px;margin-top:4px}
+.adfoot b{font-family:var(--num);color:var(--t2);font-weight:500}
+.adfoot .tacos{color:var(--vi)}
+
+/* ══════════ footer ══════════ */
+#stage > footer{display:flex;justify-content:space-between;font-size:11.5px;color:var(--t3);
+  align-items:center;gap:20px}
+#stage > footer span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ══════════ 明细页 overlay ══════════ */
+.ov{position:absolute;inset:0;z-index:50;display:none;flex-direction:column;
+  padding:14px 16px 10px;gap:12px;
+  background:
+    radial-gradient(940px 560px at 4% -8%,rgba(34,211,238,.13),transparent 60%),
+    radial-gradient(1180px 700px at 96% 112%,rgba(56,120,255,.14),transparent 62%),
+    var(--bg)}
+.ov.on{display:flex}
+.ov::before{content:"";position:absolute;inset:0;pointer-events:none;
+  background-image:linear-gradient(rgba(56,160,255,.045) 1px,transparent 1px),
+                   linear-gradient(90deg,rgba(56,160,255,.045) 1px,transparent 1px);
+  background-size:60px 60px;
+  mask-image:radial-gradient(circle at 50% 42%,rgba(0,0,0,.9),transparent 78%)}
+.ov > *{position:relative;z-index:1}
+.ov-hd{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:16px;flex:0 0 62px}
+.ov-hd .hd-l{display:flex;align-items:center;gap:11px;font-size:13.5px;color:var(--t3);
+  white-space:nowrap;min-width:0}
+.ov-body{flex:1;min-height:0;display:flex;flex-direction:column;gap:10px;overflow:hidden;
+  justify-content:space-between;padding:2px 0}
+.ov-sec{display:flex;align-items:center;gap:10px;flex:0 0 auto;padding:0 2px;
+  max-width:1400px;width:100%;margin:0 auto}
+.ov-sec h3{font-size:13px;font-weight:600;letter-spacing:.06em;color:#dceefc;
+  display:flex;align-items:center;gap:7px;white-space:nowrap}
+.ov-sec h3::before{content:"";width:3px;height:12px;
+  background:linear-gradient(180deg,var(--cy),transparent);box-shadow:0 0 8px var(--cy)}
+.ov-sec .sub{font-size:12px;color:var(--t3);font-family:var(--num)}
+.ov-sec .line{flex:1;height:1px;background:linear-gradient(90deg,rgba(56,189,248,.28),transparent)}
+.ov-sec .rt{font-size:12px;color:var(--t3);font-family:var(--num);white-space:nowrap}
+.ov-tbl{display:flex;flex-direction:column;flex:0 0 auto;width:100%;max-width:1400px;
+  margin:0 auto;border:1px solid var(--line);border-radius:3px;overflow:hidden;
+  background:rgba(9,18,32,.6)}
+.ov-tr{display:grid;align-items:center;gap:14px;padding:0 14px;flex:0 0 auto;height:28px}
+.ov-tr.h{background:rgba(56,160,255,.07);font-size:11px;color:var(--t3);letter-spacing:.1em;
+  border-bottom:1px solid var(--line)}
+.ov-tr.d{font-size:12.5px;border-bottom:1px solid rgba(56,160,255,.06);height:30px}
+.ov-tr.d:nth-child(even){background:rgba(56,160,255,.025)}
+.ov-tr.d:last-child{border-bottom:0}
+.ov-tr .num{font-family:var(--num);text-align:right;font-variant-numeric:tabular-nums}
+.ov-tr .gn{color:var(--gn)} .ov-tr .rd{color:var(--rd)} .ov-tr .am{color:var(--am)}
+.ov-tr .mu{color:var(--t3)}
+.ov-tr .nm b{font-weight:500;color:#e8f3ff;letter-spacing:.02em}
+.ov-tr .nm i{font-style:normal;font-size:11.5px;color:var(--t3);margin-left:12px}
+.ov-tr .rk{font-family:var(--num);font-size:11.5px;color:var(--t3)}
+.nm-bar{display:flex;align-items:center;gap:0;flex-wrap:wrap}
+.ov-tr .nm-bar b{flex:0 0 auto}
+.ov-tr .nm-bar i{flex:0 0 auto}
+.ovb{display:block;width:100%;height:3px;border-radius:2px;margin-top:4px;
+  background:rgba(56,160,255,.10);position:relative}
+.ovb i{position:absolute;left:0;top:0;bottom:0;border-radius:2px;
+  background:linear-gradient(90deg,rgba(56,189,248,.45),#38bdf8)}
+.ovb b{position:absolute;top:-2px;bottom:-2px;width:1px;background:rgba(245,165,36,.8)}
+.ov-pill{font-size:11px;padding:1px 6px;border-radius:2px;display:inline-block;
+  font-family:var(--num);letter-spacing:.02em}
+.ov-pill.p0{background:rgba(255,107,107,.16);color:#ff9d9d}
+.ov-pill.p1{background:rgba(245,165,36,.14);color:#ffc861}
+.ov-pill.p2{background:rgba(91,122,153,.22);color:#a8c8e6}
+.ov-pill.ok{background:rgba(61,220,151,.12);color:#7ef0b4}
+.ov-ft{flex:0 0 auto;display:flex;justify-content:space-between;font-size:11.5px;color:var(--t3)}
+
+/* 导出 = 固定 2 页：大屏 1 页 + 明细 1 页
+   🔴 明细层必须用 position:absolute + top:1080px 放在第一页下方。
+      一旦改成 position:static，它就成了 #stage 网格的第 6 个 item，
+      隐式行吃掉 1080px，把 mid 区的 1fr 压成一条 —— 第一页大屏会整块错乱。 */
+@media print{
+  @page{size:1920px 1080px;margin:0}
+  html,body{height:auto!important;overflow:visible!important;background:#04080f}
+  #stage{position:static;transform:none!important;left:0!important;top:0!important;
+    width:1920px;height:1080px;page-break-after:always}
+  .ov{display:flex!important;position:absolute;left:0;top:1080px;
+    width:1920px;height:1080px;padding:14px 16px 10px}
+  .ov-body{overflow:visible}
+  .nav,#refresh{display:none!important}
+  .btn-ghost{display:none!important}
+}
+
+/* ── 全局筛选口径浮标 ──
+   本页是实时看板，数据每 10 秒按当日曲线推进，站点/日期折算对它没有意义 ——
+   所以这里只显示口径、不折算数字，浮标上写明「实时口径」。
+   其余 8 个离线报表页会真的按系数重算 KPI。 */
+#fchip{
+  position:fixed;right:14px;bottom:14px;z-index:60;display:flex;align-items:center;gap:9px;
+  padding:6px 11px;border-radius:4px;font-size:12px;color:#cfe6f8;font-family:var(--num);
+  background:rgba(10,22,40,.88);border:1px solid rgba(56,189,248,.30);
+  box-shadow:0 10px 30px rgba(0,0,0,.5);letter-spacing:.02em;
+}
+#fchip i{font-style:normal;color:#7f9db9;font-size:11px;letter-spacing:.1em}
+#fchip span{display:inline-flex;align-items:center;gap:4px}
+#fchip u{text-decoration:none;color:#7f9db9;font-size:11px}
+#fchip b{color:#8fd8ff;font-weight:500;padding-left:8px;border-left:1px solid rgba(56,189,248,.22)}
+#fchip b.rt{color:#7ef0b4}
+</style>
+</head>
+<body>
+<div id="stage">
+
+  <header class="hd">
+    <div class="hd-l">
+      <span class="live">LIVE</span>
+      <span>数据截至 <b id="asof">06-30 18:20</b></span>
+      <button class="btn-ghost" id="refresh">刷新</button>
+      <span class="src" id="src">亚马逊 SP-API · US 站 · 站点时间 PDT</span>
+    </div>
+    <div class="title-wrap">
+      <span class="tick l"></span>
+      <span class="ribbon">
+        <span class="rb-t">当日销量监测与安全检查</span>
+        <span class="rb-s" id="verdict">—</span>
+      </span>
+      <span class="tick r"></span>
+    </div>
+    <div class="nav" id="nav">
+      <button data-nav="all" class="on">全部显示</button>
+      <button data-nav="sales">销量监测</button>
+      <button data-nav="safety">安全检查</button>
+      <button data-nav="detail">明细表显示</button>
+      <button data-nav="export">导出报告</button>
+    </div>
+  </header>
+
+  <section class="kpis" id="kpis"></section>
+
+  <section class="mid">
+    <div class="mid-l">
+      <article class="panel sales">
+        <div class="ph">
+          <h2><span class="idx">01</span>今日累计销量进度</h2>
+          <span class="meta" id="meta-curve">USD · 累计</span>
+        </div>
+        <div class="cv" id="curve"></div>
+        <div class="curve-legend" id="curve-legend"></div>
+      </article>
+      <article class="panel sales">
+        <div class="ph">
+          <h2><span class="idx">02</span>父 ASIN 当日达成</h2>
+          <span class="meta">按销售额 · 目标完成度</span>
+        </div>
+        <div class="arows" id="asinRows"></div>
+      </article>
+    </div>
+
+    <article class="panel risk safety">
+      <div class="risk-top">
+        <span class="hx">03</span>
+        <span class="rt">今日必处理 · 运营风险巡检</span>
+        <span class="rl"></span>
+        <span class="rm">巡检 08:00 / 12:00 / 16:00 / 20:00 · 最近 18:20</span>
+      </div>
+      <div class="risk-sum" id="riskSum"></div>
+      <div class="risk-list" id="riskList"></div>
+    </article>
+
+    <div class="mid-r">
+      <article class="panel safety">
+        <div class="ph">
+          <h2><span class="idx">04</span>账号健康</h2>
+          <span class="meta">ACCOUNT HEALTH · 阈值线</span>
+        </div>
+        <div class="hlth" id="health"></div>
+      </article>
+      <article class="panel sales">
+        <div class="ph">
+          <h2><span class="idx">05</span>销售来源结构</h2>
+          <span class="meta">当日 · 按归因</span>
+        </div>
+        <div class="stack" id="srcStack"></div>
+        <div class="srows" id="srcRows"></div>
+      </article>
+    </div>
+  </section>
+
+  <section class="foot">
+    <article class="panel safety">
+      <div class="ph">
+        <h2><span class="idx">06</span>库存安全</h2>
+        <span class="ph-r"><b class="bdg" id="bdg-stock"></b><span class="meta">补货线 21 天</span></span>
+      </div>
+      <div class="istock" id="stock"></div>
+      <div class="itip">
+        <span><i></i>补货线 21 天（海运提前期 18 + 安全库存 3）</span>
+        <span>断货线 7 天</span>
+      </div>
+    </article>
+
+    <article class="panel safety">
+      <div class="ph">
+        <h2><span class="idx">07</span>Listing 巡检矩阵</h2>
+        <span class="ph-r"><b class="bdg" id="bdg-mtx"></b><span class="meta">8 条 ASIN</span></span>
+      </div>
+      <div class="mtx">
+        <div class="mtx-h">
+          <span class="n">ASIN 简称</span>
+          <span class="c">跟卖</span><span class="c">主图</span><span class="c">标题</span>
+          <span class="c">星级</span><span class="c">BuyBox</span>
+        </div>
+        <div class="mtx-b" id="mtxBody"></div>
+      </div>
+      <div class="mtx-f">
+        <span><i style="background:rgba(61,220,151,.35)"></i>正常</span>
+        <span><i style="background:rgba(245,165,36,.6)"></i>关注</span>
+        <span><i style="background:rgba(255,107,107,.7)"></i>异常</span>
+      </div>
+    </article>
+
+    <article class="panel sales">
+      <div class="ph">
+        <h2><span class="idx">08</span>广告安全</h2>
+        <span class="ph-r"><b class="bdg" id="bdg-ad"></b><span class="meta" id="meta-ad">阈值 30%</span></span>
+      </div>
+      <div class="adrows" id="adRows"></div>
+      <div class="adfoot" id="adFoot"></div>
+    </article>
+  </section>
+
+  <footer>
+    <span id="footNote"></span>
+    <span id="stamp"></span>
+  </footer>
+
+  <div class="ov" id="ov"></div>
+</div>
+
+<script>
+'use strict';
+/* ════════════════════════════════════════════════════════════════
+   亚马逊 · 当日销量监测与安全检查
+   数据口径：2024-06-30（周日）US 站，站点时间 PDT，当前 18:20
+   与《销售日报》(AmzDailyBoard) 同一交易日，日终值必须对齐 68,640 USD
+
+   关键：这是「实时看板」，看的是**进度**不是结果。
+   · 今日累计到 18:20 = 全天曲线在 75.55% 处的值 → 51,860
+   · 预测全天 = 累计 ÷ 同时段历史占比 = 51,860 ÷ .7555 = 68,644
+   · 日报 08:30 出的实际日终 68,640 → 预测误差 0.006%
+   ════════════════════════════════════════════════════════════════ */
+
+const $ = id => document.getElementById(id);
+const safe = (fn, tag) => { try { fn(); } catch (e) { console.error('[' + tag + ']', e); } };
+const fmt = n => Math.round(n).toLocaleString('en-US');
+const fmt1 = n => n.toFixed(1);
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+/* ── 全局状态 ── */
+const S = {
+  date: '2024-06-30', week: '周日', nowH: 18, nowM: 20,
+  goal: 65000,          // 日目标 USD
+  site: 'US',
+};
+
+/* ── 24 小时销量权重（决定日内节奏，也决定「现在走到 75.5%」）──
+   形状：清晨起量 → 上午 9-11 主峰 → 午后平台 → 晚间次峰 → 夜里回落
+   ⚠️ 改这组数会连带改变累计值 / 预测值 / 目标完成度，四者必须重算 */
+const W24 = [0.5,0.3,0.25,0.2,0.25,0.45,0.9,1.7,2.5,3.3,3.6,3.5,
+             3.3,3.0,2.8,2.9,3.1,3.3,3.4,2.9,2.6,2.2,1.5,0.5];
+const WSUM = W24.reduce((a, b) => a + b, 0);
+const DAY_END = 68640;                       // 日报日终实际值（对齐锚点）
+const HOURLY = W24.map(w => DAY_END * w / WSUM);
+
+/* 当前进度占比 = 走完的整点 + 当前小时已过分钟 */
+const FRAC_NOW = (W24.slice(0, S.nowH).reduce((a, b) => a + b, 0)
+                  + W24[S.nowH] * (S.nowM / 60)) / WSUM;
+
+/* 累计数组：cum[i] = 第 i 小时结束时的累计 */
+const CUM = [];
+let acc = 0;
+HOURLY.forEach(h => { acc += h; CUM.push(acc); });
+
+/* 当前累计（插值到分钟） */
+const CUM_NOW = (S.nowH === 0 ? 0 : CUM[S.nowH - 1])
+                + HOURLY[S.nowH] * (S.nowM / 60);
+const SALES_NOW = Math.round(CUM_NOW / 10) * 10;           // 取整到 10 更好看
+const ORDERS_NOW = Math.round(SALES_NOW / 21.99);
+const AOV = SALES_NOW / ORDERS_NOW;
+const FORECAST = Math.round(SALES_NOW / FRAC_NOW / 10) * 10;
+const YOY = 0.124;                                          // 较上周同日同时段
+const LAST_NOW = Math.round(SALES_NOW / (1 + YOY));
+
+/* ── 父 ASIN（与日报 5 个父链接同一组，按当日累计等比拆分）── */
+const SHARE = SALES_NOW / DAY_END;
+const PARENTS = [
+  { k:'收纳箱三件套', s:'18L / 30L / 45L', full:18480, goal:17500, yoy: 18.6 },
+  { k:'厨房置物架',   s:'黑 / 白 · 三层',  full:15840, goal:15000, yoy:  9.4 },
+  { k:'抽屉分隔盒',   s:'6 件 / 8 件装',   full:13200, goal:12600, yoy: 12.4 },
+  { k:'浴室置物架',   s:'免打孔 · 两色',   full:11880, goal:12000, yoy: -6.8 },
+  { k:'其它小件',     s:'挂钩 / 收纳袋',  full: 9240, goal: 7900, yoy:  8.0 },
+].map(p => ({
+  ...p,
+  v: Math.round(p.full * SHARE / 10) * 10,
+  get rate() { return this.v / this.goal; },
+}));
+
+/* ── 03 风险清单（这是整块屏的核心：给动作，不给数据）── */
+const RISKS = [
+  { lv:'p0', t:'厨房置物架 · 白 三层', tag:'被跟卖 · Buy Box 丢失', amt:1840, unit:'已损失',
+    ds:'新卖家 <b>US-HomeDirect</b> 抢走购物车 <b>4h 12m</b>，报价低 $1.20；我方转化率从 14.2% 掉到 6.1%',
+    act:'品牌备案投诉 + 调价至 $23.10', dl:'2h 内', urgent:true,
+    chain:'跟卖 → 抢走 Buy Box → 我方曝光 −62% → 转化 14.2%→6.1% → 每拖 1h 少 $438',
+    ev:['报价快照 · 18:04','品牌备案号 8-4721','SOP 跟卖处置 V2.3'],
+    steps:['后台 Search 该 ASIN，导出跟卖卖家 ID 与报价快照',
+           '提交品牌备案投诉（商标证书 + 首次使用证据）',
+           '若 24h 未移除，调价至 $23.10 抢回购物车'] },
+  { lv:'p0', t:'收纳箱 45L · 米白', tag:'库存告急 · 3 天', amt:18900, unit:'断货损失/周',
+    ds:'可售 <b>3 天</b>，日均 890 单；海运补货需 18 天，**空运 6 天**才能接上',
+    act:'空运 600 件 + 提价 8% 降速', dl:'今日 20:00', urgent:true,
+    chain:'库存 3 天 → 海运 18 天赶不上 → 断货 15 天 → 类目排名掉了很难再爬回来',
+    ev:['库存快照 · 18:10','采购单 PO-2024-0630','SOP 补货 V1.8'],
+    steps:['空运 600 件（6 天到仓，成本约 $4,200）',
+           '提价 8% 降速，把 3 天拖到 5.5 天',
+           '向采购确认 7 月排产，锁定 1,200 件'] },
+  { lv:'p1', t:'SB-视频-浴室', tag:'广告 ACOS 失控', amt:720, unit:'今日花费',
+    ds:'ACOS <b>42.9%</b>，超阈 12.9pt；3 个关键词吃掉 71% 预算、贡献 0 单',
+    act:'暂停 2 个零转化词，预算降 40%', dl:'24h 内',
+    chain:'3 个零转化词吃掉 71% 预算 → 单条 ACOS 42.9% → 拉高整体 TACOS 0.9pt',
+    ev:['搜索词报告 · 昨日','Campaign 2-8814','SOP 广告止损 V2.1'],
+    steps:['下载 Search Term 报告，定位这 3 个词',
+           '加否定精确匹配，日预算 $720 → $430',
+           '保留 2 个高转化词，48h 后复盘'] },
+  { lv:'p1', t:'浴室置物架 · 黑', tag:'主图被篡改', amt:0, unit:'',
+    ds:'第 3 张场景图被替换，CTR <b>-14%</b>、转化 <b>-6.8%</b>，与今日达成落后同步',
+    act:'后台恢复原图 + 开 case 取证', dl:'24h 内',
+    chain:'主图被换 → CTR −14% → 转化 −6.8% → 该父 ASIN 今日达成 74.8%，是唯一落后的',
+    ev:['Listing 快照 · 18:12','3 天前基线对比','SOP 篡改取证 V1.2'],
+    steps:['下载 Listing 快照，与 3 天前版本逐图比对',
+           '后台重新上传原图，开 case 附篡改证据',
+           '排查同父下其他子 ASIN 是否也被改'] },
+  { lv:'p1', t:'SP-AUTO-收纳', tag:'广告 ACOS 超标', amt:1260, unit:'今日花费',
+    ds:'ACOS <b>41.2%</b>，超阈 11.2pt；自动广告跑出 34 个不相关搜索词',
+    act:'加 12 个否定词，竞价降 15%', dl:'24h 内',
+    chain:'自动投放跑偏 → 34 个不相关词 → $1,260 花费只带回 $3,055',
+    ev:['搜索词报告 · 昨日','Campaign 2-7703','SOP 否定词 V3.0'],
+    steps:['拉 34 个搜索词，按 CTR / 转化分四象限',
+           '加 12 个否定词，竞价降 15%',
+           '把 3 个高转化词迁到手动精准'] },
+  { lv:'p2', t:'3 条 ASIN 星级跌破 4.3', tag:'', amt:0, unit:'',
+    ds:'收纳箱 18L 4.1 / 抽屉分隔盒 4.2 / 挂钩 5 件 4.2 — 低于类目均值 4.5',
+    act:'排查近 7 天差评关键词', dl:'本周', compact:true },
+  { lv:'p2', t:'Buy Box 占有率 96.2%', tag:'', amt:0, unit:'',
+    ds:'距 98% 预警线差 1.8pt，集中在厨房置物架子链接',
+    act:'复核价格与配送时效竞争力', dl:'本周', compact:true },
+  { lv:'p2', t:'2 条标题含类目敏感词', tag:'', amt:0, unit:'',
+    ds:'「收纳袋」「挂钩」标题含未备案材质宣称，有下架风险',
+    act:'改写标题并提交类目预审', dl:'本周', compact:true },
+];
+
+/* ── 04 账号健康（亚马逊官方指标 + 阈值）──
+   dir: 'low' = 越低越好（值不能超阈值）；'high' = 越高越好（值不能低于阈值）
+   cap: 条形满格代表的量程，用于把值映射成条长 */
+const HEALTH = [
+  { k:'订单缺陷率 ODR',   en:'< 1.00%',  v:0.42, th:1.00,  dir:'low',  cap:1.2,  txt:'0.42%', risk:'破 1% 暂停销售权限' },
+  { k:'迟发率 LSHR',      en:'< 4.00%',  v:1.80, th:4.00,  dir:'low',  cap:5,    txt:'1.80%', risk:'破 4% 限制自发货' },
+  { k:'有效追踪率 VTR',   en:'> 95.0%',  v:97.6, th:95.0,  dir:'high', cap:100,  txt:'97.6%', risk:'低于 95% 限制自发货' },
+  { k:'预售取消率',       en:'< 2.50%',  v:0.90, th:2.50,  dir:'low',  cap:3,    txt:'0.90%', risk:'破 2.5% 下架风险' },
+  { k:'商品星级',         en:'≥ 4.0',    v:4.50, th:4.00,  dir:'high', cap:5,    txt:'4.50', risk:'低于 4.0 失去购物车' },
+  /* Buy Box 的 98% 是内部预警线、不是平台硬指标（不像 ODR 破 1% 会直接冻结账号），
+     所以哪怕低于阈值也只标「关注」，不标「超阈」—— 严重度必须跟后果对齐。 */
+  { k:'Buy Box 占有率',   en:'≥ 98.0%',  v:96.2, th:98.0,  dir:'high', cap:100,  txt:'96.2%', force:'warn', risk:'低于 98% 收入下滑' },
+].map(h => {
+  const margin = h.dir === 'low' ? (h.th - h.v) / h.th : (h.v - h.th) / (h.cap - h.th);
+  return { ...h, w: clamp(h.v / h.cap, 0, 1),
+           st: h.force || (margin <= 0 ? 'bad' : margin < 0.25 ? 'warn' : 'ok') };
+});
+
+/* ── 05 销售来源 ── */
+const SOURCE = [
+  { k:'自然搜索',   v:0.629, c:'#38bdf8' },
+  { k:'站内广告',   v:0.246, c:'#8b8cf0' },
+  { k:'推荐位',     v:0.084, c:'#22d3ee' },
+  { k:'站外/红人',  v:0.041, c:'#7f9db9' },
+].map(s => ({ ...s, amt: Math.round(SALES_NOW * s.v) }));
+
+/* ── 06 库存（可售天数）── */
+const STOCK = [
+  { k:'收纳箱 45L · 米白', d:3,  st:'risk' },
+  { k:'浴室置物架 · 黑',   d:9,  st:'warn' },
+  { k:'厨房置物架 · 白',   d:18, st:'warn' },
+  { k:'收纳箱 18L · 灰',   d:26, st:'safe' },
+  { k:'抽屉分隔盒 6 件',   d:34, st:'safe' },
+  { k:'收纳箱 30L',        d:41, st:'safe' },
+];
+const STOCK_MAX = 45;
+
+/* ── 07 Listing 矩阵：o=正常 w=关注 x=异常 ── */
+const MTX_HEAD = ['跟卖','主图','标题','星级','BuyBox'];
+const MTX = [
+  { k:'收纳箱三件套',   s:['o','o','o','w','o'] },
+  { k:'厨房置物架 · 白', s:['x','o','o','o','w'] },
+  { k:'抽屉分隔盒 6 件', s:['o','o','o','w','o'] },
+  { k:'浴室置物架 · 黑', s:['o','x','o','o','o'] },
+  { k:'收纳箱 45L · 米白', s:['o','o','o','o','o'] },
+  { k:'收纳箱 18L · 灰', s:['o','o','o','x','o'] },
+  { k:'挂钩 5 件装',     s:['o','o','o','w','o'] },
+  { k:'收纳袋 · 大号',   s:['o','o','w','o','o'] },
+];
+
+/* ── 08 广告 ── */
+const ADS = [
+  { k:'SP-AUTO-收纳',   sp:1260, sa:3055, acos:41.2 },
+  { k:'SP-MANUAL-厨房', sp: 980, sa:4120, acos:23.8 },
+  { k:'SB-视频-浴室',   sp: 720, sa:1680, acos:42.9 },
+  { k:'SP-BRAND-店招',  sp: 410, sa:2340, acos:17.5 },
+  { k:'SD-再营销',      sp: 290, sa:1610, acos:18.0 },
+];
+const AD_SP = ADS.reduce((a, x) => a + x.sp, 0);
+const AD_SA = ADS.reduce((a, x) => a + x.sa, 0);
+const AD_ACOS = AD_SP / AD_SA * 100;
+const AD_TH = 30;
+
+/* ════════════ 渲染 ════════════ */
+
+/* ── KPI ── */
+function renderKPI() {
+  const pace = SALES_NOW / S.goal;
+  const timeFrac = FRAC_NOW;
+  const ahead = (pace - timeFrac) * 100;
+
+  const CARD = [
+    { cls:'k1', lab:'当日销售额', en:'REAL-TIME GMV', num:fmt(SALES_NOW), unit:'USD',
+      badge:{ t:'实时', c:'cy' },
+      sub:[`目标 <i>${fmt(S.goal)}</i>`, `<span class="${ahead>=0?'up':'down'}">${ahead>=0?'领先':'落后'} ${Math.abs(ahead).toFixed(1)}pt</span>`],
+      prog: pace, mark: timeFrac, side: 'sales',
+      spark: 'bars' },
+    { cls:'k2', lab:'当日订单量', en:'ORDERS', num:fmt(ORDERS_NOW), unit:'单',
+      sub:[`客单价 <i>$${AOV.toFixed(2)}</i>`, `<span class="up">+${(YOY*100).toFixed(1)}%</span> 同上周同日`],
+      side: 'sales', spark: 'cum' },
+    { cls:'k3', lab:'预计全天', en:'FORECAST', num:fmt(FORECAST), unit:'USD',
+      badge:{ t:'按日内节奏外推', c:'vi' },
+      sub:[`达成 <i>${(FORECAST/S.goal*100).toFixed(1)}%</i>`, `<span class="up">超出目标 ${fmt(FORECAST-S.goal)}</span>`],
+      prog: FORECAST/S.goal, mark: 1, side: 'sales',
+      spark: 'flat' },
+    (() => {
+      const op = RISKS.filter(r => !r.done);
+      return { cls:'k4', lab:'待处理风险', en:'OPEN RISKS', num:String(op.length), unit:'项',
+        side: 'safety',
+        badge:{ t: op.length ? 'P0 需今日闭环' : '今日已清零', c: op.length ? 'rd' : 'gn' },
+        sub:[`<span class="down">P0 ${op.filter(r=>r.lv==='p0').length}</span> · P1 ${op.filter(r=>r.lv==='p1').length} · P2 ${op.filter(r=>r.lv==='p2').length}`,
+              `影响 <i>$${fmt(op.reduce((a,r)=>a+r.amt,0))}</i>`],
+        spark: 'risk' };
+    })(),
+  ];
+
+  $('kpis').innerHTML = CARD.map(c => `
+    <article class="kpi ${c.cls} ${c.side || 'sales'}">
+      <div class="kpi-main">
+        <div class="lab">${c.lab}${c.badge ? `<span class="tag" style="color:var(--${c.badge.c});border:1px solid rgba(255,255,255,.12)">${c.badge.t}</span>` : ''}</div>
+        <div class="en">${c.en}</div>
+        <div class="main"><span class="num">${c.num}</span><span class="unit">${c.unit}</span></div>
+        <div class="sub">${c.sub.map((s,i)=> i?'<span class="sp"></span>'+s : s).join('')}</div>
+        ${c.prog != null ? `<div class="pg"><i style="width:${clamp(c.prog,0,1)*100}%"></i><b style="left:${clamp(c.mark,0,1)*100}%"></b></div>` : ''}
+      </div>
+      <div class="kpi-side">${sparkSVG(c.spark)}</div>
+    </article>`).join('');
+
+  // 进度条动画
+  requestAnimationFrame(() => {
+    document.querySelectorAll('.pg i').forEach(el => {
+      const w = el.style.width; el.style.width = '0';
+      requestAnimationFrame(() => { el.style.width = w; });
+    });
+  });
+}
+
+/* 迷你图：三种形态，别都用同一条线 */
+function sparkSVG(kind) {
+  const W = 132, H = 44, P = 3;
+  if (kind === 'risk') {
+    // 风险分布：三条高度不同的竖条（P0/P1/P2）
+    const v = [2, 3, 3], mx = 3;
+    return `<svg class="spark" viewBox="0 0 ${W} ${H}">
+      ${v.map((n, i) => {
+        const h = (n / mx) * (H - P * 2), w = 22, x = 12 + i * 38;
+        const c = ['#ff6b6b','#f5a524','#7f9db9'][i];
+        return `<rect x="${x}" y="${H - P - h}" width="${w}" height="${h}" rx="1.5" fill="${c}" opacity=".85"/>
+                <text x="${x + w/2}" y="${H - P - h - 3}" text-anchor="middle"
+                  fill="${c}" font-size="9.5" font-family="monospace">${n}</text>`;
+      }).join('')}
+    </svg>`;
+  }
+  // 小时柱：和 01 面板的累计曲线区分开，同一个数换一种看法
+  if (kind === 'bars') {
+    const v = HOURLY.slice(0, 19), mx = Math.max(...v), bw = (W - P * 2) / v.length;
+    return `<svg class="spark" viewBox="0 0 ${W} ${H}">
+      ${v.map((n, i) => {
+        const h = Math.max(1.5, (n / mx) * (H - P * 2 - 4));
+        const peak = n / mx > .82;
+        return `<rect x="${(P + i * bw + .6).toFixed(1)}" y="${(H - P - h).toFixed(1)}"
+          width="${(bw - 1.4).toFixed(1)}" height="${h.toFixed(1)}" rx=".8"
+          fill="${peak ? '#8be9ff' : '#38bdf8'}" opacity="${peak ? .95 : .55}"/>`;
+      }).join('')}
+    </svg>`;
+  }
+  const n = kind === 'flat' ? 19 : 24;
+  const vals = CUM.slice(0, n);
+  const mx = Math.max(...vals);
+  const pts = vals.map((v, i) => {
+    const x = P + (i / (n - 1)) * (W - P * 2);
+    const y = H - P - (v / mx) * (H - P * 2);
+    return [x, y];
+  });
+  const d = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
+  const area = d + ` L${pts[pts.length-1][0].toFixed(1)} ${H-P} L${P} ${H-P} Z`;
+  const c = '#38bdf8';
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}">
+    <defs><linearGradient id="sg-${kind}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="${c}" stop-opacity=".28"/>
+      <stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs>
+    <path d="${area}" fill="url(#sg-${kind})"/>
+    <path d="${d}" fill="none" stroke="${c}" stroke-width="1.4" stroke-linejoin="round"/>
+    <circle cx="${pts[pts.length-1][0].toFixed(1)}" cy="${pts[pts.length-1][1].toFixed(1)}"
+      r="2.2" fill="${c}"/>
+  </svg>`;
+}
+
+/* ── 01 累计曲线 ── */
+function renderCurve() {
+  const box = $('curve');
+  const W = box.clientWidth || 344, H = box.clientHeight || 176;
+  const PL = 34, PR = 9, PT = 12, PB = 17;
+  const iw = W - PL - PR, ih = H - PT - PB;
+  const YMAX = 76000;
+
+  /* X 轴按 0→24 点铺满（23:00 不是终点，24:00 才是日终） */
+  const X = h => PL + (h / 24) * iw;
+  const xNow = X(S.nowH + S.nowM / 60);
+  const Y = v => PT + ih - (v / YMAX) * ih;
+
+  /* 今日累计折线：端点是「该时刻结束时的累计」，起点必须从 0 开始 */
+  const todayPts = [[X(0), Y(0)]];
+  for (let i = 1; i <= S.nowH; i++) todayPts.push([X(i), Y(CUM[i - 1])]);
+  todayPts.push([xNow, Y(SALES_NOW)]);
+
+  /* 上周同日：全程等比 0.8896（同比 +12.4%），形状一致，量级低一档 */
+  const LW = 1 / (1 + YOY);
+  const lwPts = [[X(0), Y(0)]];
+  for (let i = 1; i <= S.nowH; i++) lwPts.push([X(i), Y(CUM[i - 1] * LW)]);
+  lwPts.push([xNow, Y(LAST_NOW)]);
+
+  /* 外推段：从当前时刻沿全天曲线走到 24:00（终点必然落在日终值上） */
+  const forePts = [[xNow, Y(SALES_NOW)]];
+  for (let i = S.nowH + 1; i <= 23; i++) forePts.push([X(i), Y(CUM[i - 1])]);
+  forePts.push([X(24), Y(DAY_END)]);
+
+  const path = pts => pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
+  const dToday = path(todayPts), dFore = path(forePts), dLW = path(lwPts);
+  const dArea = dToday + ` L${xNow.toFixed(1)} ${PT + ih} L${PL} ${PT + ih} Z`;
+
+  const yGoal = Y(S.goal);
+
+  // 4 条水平网格
+  const grids = [0, 1, 2, 3].map(k => {
+    const y = PT + (ih / 3) * k;
+    const val = YMAX * (1 - k / 3);
+    return `<line x1="${PL}" y1="${y.toFixed(1)}" x2="${W - PR}" y2="${y.toFixed(1)}"
+      stroke="rgba(56,160,255,.09)" stroke-width="1"/>
+      <text x="${PL - 5}" y="${(y + 3).toFixed(1)}" text-anchor="end"
+        fill="#6f8ca8" font-size="9.5" font-family="monospace">${(val / 1000).toFixed(0)}k</text>`;
+  }).join('');
+
+  const xTicks = [0, 6, 12, 18, 23].map(h =>
+    `<text x="${X(h).toFixed(1)}" y="${H - 4}" text-anchor="middle"
+      fill="#6f8ca8" font-size="9.5" font-family="monospace">${String(h).padStart(2,'0')}</text>`).join('');
+
+  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}">
+    <defs>
+      <linearGradient id="cg" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#38bdf8" stop-opacity=".30"/>
+        <stop offset="1" stop-color="#38bdf8" stop-opacity="0"/>
+      </linearGradient>
+      <linearGradient id="ford" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#38bdf8" stop-opacity=".9"/>
+        <stop offset="1" stop-color="#38bdf8" stop-opacity=".3"/>
+      </linearGradient>
+    </defs>
+    ${grids}
+    <path d="${dArea}" fill="url(#cg)"/>
+
+    <line x1="${PL}" y1="${yGoal.toFixed(1)}" x2="${W-PR}" y2="${yGoal.toFixed(1)}"
+      stroke="rgba(245,165,36,.5)" stroke-width="1" stroke-dasharray="4 3"/>
+    <text x="${PL + 4}" y="${(yGoal - 4).toFixed(1)}"
+      fill="#c08a2a" font-size="9.5" font-family="monospace">日目标 ${(S.goal/1000)}k</text>
+
+    <path d="${dLW}" fill="none" stroke="rgba(147,176,204,.55)" stroke-width="1.1"
+      stroke-dasharray="3 3"/>
+    <path d="${dToday}" fill="none" stroke="#38bdf8" stroke-width="1.9" stroke-linejoin="round"/>
+    <path d="${dFore}" fill="none" stroke="url(#ford)" stroke-width="1.5" stroke-dasharray="4 3"/>
+
+    <line x1="${xNow.toFixed(1)}" y1="${PT}" x2="${xNow.toFixed(1)}" y2="${PT+ih}"
+      stroke="rgba(255,255,255,.20)" stroke-width="1"/>
+    <circle cx="${xNow.toFixed(1)}" cy="${Y(SALES_NOW).toFixed(1)}" r="6"
+      fill="rgba(56,189,248,.16)"/>
+    <circle cx="${xNow.toFixed(1)}" cy="${Y(SALES_NOW).toFixed(1)}" r="2.8" fill="#8be9ff"/>
+
+    <g transform="translate(${clamp(xNow - 40, PL, W - PR - 80)}, ${clamp(Y(SALES_NOW) - 27, PT, PT + ih - 18)})">
+      <rect x="0" y="0" width="80" height="17" rx="2" fill="rgba(6,16,30,.95)"
+        stroke="rgba(56,189,248,.38)"/>
+      <text x="40" y="12" text-anchor="middle" fill="#bfe7ff" font-size="11"
+        font-family="monospace">${fmt(SALES_NOW)}</text>
+    </g>
+
+    ${xTicks}
+  </svg>`;
+
+  const ahead = (SALES_NOW / S.goal - FRAC_NOW) * 100;
+  $('curve-legend').innerHTML = `
+    <span><i style="background:#38bdf8"></i>今日累计</span>
+    <span><i class="dash"></i>上周同日</span>
+    <span><i style="background:rgba(56,189,248,.42)"></i>外推至日终</span>
+    <span style="margin-left:auto;color:var(--t2)">
+      进度 <b style="color:#bfe7ff;font-family:var(--num)">${(FRAC_NOW*100).toFixed(1)}%</b>
+      · 达成 <b style="color:${ahead>=0?'#7ef0b4':'#ffc861'};font-family:var(--num)">${(SALES_NOW/S.goal*100).toFixed(1)}%</b>
+    </span>`;
+  $('meta-curve').textContent = `USD · 截至 ${String(S.nowH).padStart(2,'0')}:${String(S.nowM).padStart(2,'0')}`;
+}
+
+/* ── 02 父 ASIN ── */
+function renderASIN() {
+  const mx = Math.max(...PARENTS.map(p => p.goal));
+  $('asinRows').innerHTML = PARENTS.map((p, i) => {
+    const lag = p.rate < FRAC_NOW;
+    return `<div class="arow ${i===0?'lead':''}" data-i="${i}" style="--w:${clamp(p.v/mx,0,1)*100}%">
+      <span class="rk">${String(i+1).padStart(2,'0')}</span>
+      <span class="nm">
+        <b>${p.k}</b>
+        <span class="bar"><i></i><b style="left:${Math.min(clamp(p.goal/mx,0,1)*100,99.3)}%"></b></span>
+      </span>
+      <span class="vv">${fmt(p.v)}</span>
+      <span class="pp ${lag?'lag':'ok'}">${(p.rate*100).toFixed(1)}%</span>
+    </div>`;
+  }).join('');
+
+  requestAnimationFrame(() => {
+    document.querySelectorAll('.arow').forEach((el, i) => {
+      setTimeout(() => el.classList.add('ready'), 60 + i * 55);
+    });
+  });
+}
+
+/* ── 03 风险 ──
+   这张清单是整块屏的落点，所以它必须「可操作」：
+   点开 = 看影响链路 + 三步处置；处理完打勾，计数和结论行同步减。
+   只给结论不给入口，用户点一下没反应，动线就断了。 */
+function renderRisk() {
+  const open = RISKS.filter(r => !r.done);
+  const n = lv => open.filter(r => r.lv === lv).length;
+  const loss = open.reduce((a, r) => a + r.amt, 0);
+  const doneN = RISKS.length - open.length;
+
+  $('riskSum').innerHTML = `
+    <div class="rs p0${n('p0') ? '' : ' zero'}"><span class="k"><i></i>P0 今日闭环</span>
+      <span class="v">${n('p0')}<small>项</small></span></div>
+    <div class="rs p1${n('p1') ? '' : ' zero'}"><span class="k"><i></i>P1 24 小时内</span>
+      <span class="v">${n('p1')}<small>项</small></span></div>
+    <div class="rs p2${n('p2') ? '' : ' zero'}"><span class="k"><i></i>P2 本周内</span>
+      <span class="v">${n('p2')}<small>项</small></span></div>
+    <div class="rs loss"><span class="k" style="color:#c98a8a"><i style="background:#ff6b6b"></i>涉及金额</span>
+      <span class="v">$${fmt(loss)}</span></div>`;
+
+  // 顶栏右侧：把「巡检过几次」换成「处置进度」—— 后者才是用户关心的
+  document.querySelector('.risk-top .rm').innerHTML = doneN
+    ? `<b style="color:#7ef0b4">已处置 ${doneN}/${RISKS.length}</b> · 巡检 18:20`
+    : `巡检 08:00 / 12:00 / 16:00 / 20:00 · 最近 18:20`;
+
+  $('riskList').innerHTML = RISKS.map((r, i) => {
+    if (r.compact) {
+      return `<div class="ri ${r.lv} compact${r.done ? ' done' : ''}">
+        <span class="ri-lv">${r.done ? 'DONE' : r.lv.toUpperCase()}</span>
+        <span class="ri-tt">${r.t}</span>
+        <span class="ri-ds2">${r.ds.replace(/<[^>]+>/g, '')}</span>
+        <span class="ri-dl" style="padding-left:12px">${r.done ? '已处置' : r.dl}</span>
+      </div>`;
+    }
+    return `<div class="ri ${r.lv}${r.done ? ' done' : ''}" data-r="${i}">
+      <div class="ri-row">
+        <div style="min-width:0">
+          <div class="ri-hd">
+            <span class="ri-lv">${r.done ? 'DONE' : r.lv.toUpperCase()}</span>
+            <span class="ri-tt">${r.t}<em>${r.tag}</em></span>
+          </div>
+          <div class="ri-ds">${r.ds.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')}<br>
+            <span class="act">→ ${r.act}</span></div>
+        </div>
+        <div class="ri-rt">
+          ${r.amt ? `<span class="ri-amt">${r.unit === '已损失' ? '−$' : '$'}${fmt(r.amt)}</span>
+                     ${r.done ? '' : `<span class="ri-dl" style="font-size:10.5px;color:#7a5a5a">${r.unit}</span>`}` : ''}
+          <span class="ri-dl ${r.urgent && !r.done ? 'urgent' : ''}">${r.done ? '已处置' : r.dl}</span>
+        </div>
+      </div>
+      <div class="ri-more">
+        <div class="ri-more-in">
+          <div class="rm-body">
+            <div>
+              <div class="rm-chain"><em>影响链路</em>${r.chain}</div>
+              <div class="rm-steps">
+                ${r.steps.map((t, k) => `<div class="rm-s"><b>0${k + 1}</b><span>${t}</span></div>`).join('')}
+              </div>
+            </div>
+            <div class="rm-right">
+              <div class="rm-k">处置依据</div>
+              ${r.ev.map(t => `<div class="rm-ev">${t}</div>`).join('')}
+            </div>
+          </div>
+          <div class="rm-foot">
+            <button class="rm-done${r.done ? ' ok' : ''}" data-done="${i}">${r.done ? '已处理' : '标记已处理'}</button>
+            <span class="who">责任人 运营 A · 截止 ${r.dl} · 影响 $${fmt(r.amt)}</span>
+          </div>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+
+  $('riskList').onclick = e => {
+    // 打勾：先本地落状态，再重渲染（重渲染会重建 DOM，所以状态在数据里）
+    const btn = e.target.closest('[data-done]');
+    if (btn) {
+      e.stopPropagation();
+      const i = +btn.dataset.done;
+      if (RISKS[i].done) return;
+      RISKS[i].done = true;
+      btn.textContent = '已处理';
+      btn.classList.add('ok');
+      const card = btn.closest('.ri');
+      if (card) card.classList.add('done');
+      setTimeout(() => { renderRisk(); renderKPI(); renderVerdict(); }, 460);
+      return;
+    }
+    const el = e.target.closest('.ri');
+    if (!el || el.classList.contains('compact')) return;
+    const wasOpen = el.classList.contains('open');
+    const list = $('riskList');
+    document.querySelectorAll('.ri.open').forEach(x => x.classList.remove('open'));
+    if (wasOpen) {
+      list.classList.remove('has-open');
+    } else {
+      el.classList.add('open');
+      list.classList.add('has-open');
+      // 展开后卡片变高，可能被挤出可视区 —— 直接带进来，不让人自己找滚动条
+      setTimeout(() => el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }), 80);
+    }
+  };
+}
+
+/* ── 04 账号健康 ── */
+function renderHealth() {
+  $('health').innerHTML = HEALTH.map(h => {
+    const thPos = clamp(h.th / h.cap, 0, 1) * 100;
+    const col = h.st === 'ok' ? 'linear-gradient(90deg,rgba(61,220,151,.4),#3ddc97)'
+              : h.st === 'warn' ? 'linear-gradient(90deg,rgba(245,165,36,.4),#f5a524)'
+              : 'linear-gradient(90deg,rgba(255,107,107,.4),#ff6b6b)';
+    // 拆出数值与单位（0.42% → 0.42 + %）
+    const m = h.txt.match(/^([\d.]+)(.*)$/);
+    const num = m ? m[1] : h.txt, sfx = m ? m[2] : '';
+    return `<div class="hcell ${h.st}">
+      <div class="hc-top"><span>${h.k}</span><u>${h.en}</u></div>
+      <div class="hc-v">${num}${sfx ? `<s>${sfx}</s>` : ''}</div>
+      <span class="hc-bar"><i style="width:${(h.w*100).toFixed(1)}%;background:${col}"></i>
+        <b style="left:${thPos}%"></b></span>
+    </div>`;
+  }).join('');
+
+  requestAnimationFrame(() => {
+    document.querySelectorAll('.hc-bar i').forEach(el => {
+      const w = el.style.width; el.style.width = '0';
+      requestAnimationFrame(() => { el.style.width = w; });
+    });
+  });
+}
+
+/* ── 05 来源结构 ── */
+function renderSource() {
+  $('srcStack').innerHTML = SOURCE.map(s =>
+    `<i style="width:${(s.v*100).toFixed(2)}%;background:${s.c}"></i>`).join('');
+  $('srcRows').innerHTML = SOURCE.map(s => `
+    <div class="srow">
+      <span class="dot" style="background:${s.c}"></span>
+      <span class="nm">${s.k}</span>
+      <span class="vv">$${fmt(s.amt)}</span>
+      <span class="pc">${(s.v*100).toFixed(1)}%</span>
+    </div>`).join('');
+}
+
+/* ── 06 库存 ── */
+function renderStock() {
+  $('stock').innerHTML = STOCK.map(s => {
+    const w = clamp(s.d / STOCK_MAX, 0, 1) * 100;
+    const col = s.st === 'safe' ? 'linear-gradient(90deg,rgba(61,220,151,.35),#3ddc97)'
+              : s.st === 'warn' ? 'linear-gradient(90deg,rgba(245,165,36,.35),#f5a524)'
+              : 'linear-gradient(90deg,rgba(255,107,107,.4),#ff6b6b)';
+    return `<div class="irow ${s.st}">
+      <div class="nm">
+        <b>${s.k}</b>
+        <span class="bar"><i style="width:${w}%;background:${col}"></i>
+          <b style="left:${(21/STOCK_MAX*100)}%"></b></span>
+      </div>
+      <div class="d">${s.d}<small>天</small></div>
+    </div>`;
+  }).join('');
+
+  requestAnimationFrame(() => {
+    document.querySelectorAll('.irow .bar i').forEach(el => {
+      const w = el.style.width; el.style.width = '0';
+      requestAnimationFrame(() => { el.style.width = w; });
+    });
+  });
+}
+
+/* ── 07 Listing 矩阵 ── */
+function renderMtx() {
+  $('mtxBody').innerHTML = MTX.map(r => `
+    <div class="mtx-r">
+      <span class="n">${r.k}</span>
+      ${r.s.map(v => `<span class="cell ${v==='o'?'ok':v==='w'?'warn':'bad'}">${
+        v==='o'?'·':v==='w'?'!':'×'}</span>`).join('')}
+    </div>`).join('');
+  const bad = MTX.reduce((a, r) => a + r.s.filter(v => v === 'x').length, 0);
+  const warn = MTX.reduce((a, r) => a + r.s.filter(v => v === 'w').length, 0);
+}
+
+/* ── 08 广告 ── */
+function renderAd() {
+  /* 条形量的是 ACOS 本身，不是花费 —— 阈值线 30% 才对得上位置。
+     之前用花费做条长、阈值线摆在 30% 处，是两套度量硬拼，视觉上永远解释不通。 */
+  const AC_MAX = 50;
+  const thLeft = AD_TH / AC_MAX * 100;
+  $('adRows').innerHTML = ADS.map(a => {
+    const over = a.acos > AD_TH;
+    const w = clamp(a.acos / AC_MAX, 0, 1) * 100;
+    return `<div class="adrow ${over?'over':'under'}">
+      <div class="nm">
+        <b>${a.k}</b>
+        <span class="bar"><i style="width:${w.toFixed(1)}%;background:${
+          over ? 'linear-gradient(90deg,rgba(255,107,107,.4),#ff6b6b)'
+               : 'linear-gradient(90deg,rgba(56,189,248,.35),#38bdf8)'}"></i>
+          <b style="left:${thLeft}%"></b></span>
+      </div>
+      <span class="sp">$${fmt(a.sp)}</span>
+      <span class="ac">${a.acos.toFixed(1)}%</span>
+    </div>`;
+  }).join('');
+
+  $('adFoot').innerHTML = `
+    <span>合计花费 <b>$${fmt(AD_SP)}</b> · 广告销售 <b>$${fmt(AD_SA)}</b></span>
+    <span>ACOS <b style="color:${AD_ACOS>AD_TH?'var(--rd)':'var(--gn)'}">${AD_ACOS.toFixed(1)}%</b>
+      · <span class="tacos">TACOS ${(AD_SP/SALES_NOW*100).toFixed(2)}%</span></span>`;
+
+  $('meta-ad').textContent = `ACOS · 阈值 ${AD_TH}% · ${ADS.filter(a=>a.acos>AD_TH).length} 个超标`;
+}
+
+/* ── 顶栏 / 页脚 ── */
+/* 标题下方的「一句话答案」。切模式时这句跟着换 —— 用户不用猜自己在看哪一层。 */
+function renderVerdict() {
+  const el = $('verdict'); if (!el) return;
+  if (NAV.mode === 'all') {
+    const ahead = (SALES_NOW / S.goal - FRAC_NOW) * 100;
+    const op = RISKS.filter(r => !r.done);
+    const p0 = op.filter(r => r.lv === 'p0').length;
+    el.innerHTML = `${ahead >= 0 ? '<u>领先</u> ' : '<i>落后</i> '}${Math.abs(ahead).toFixed(1)}pt`
+      + ` · 预计全天 <b>$${fmt(FORECAST)}</b>`
+      + ` · ${p0 ? `<i>${p0} 项 P0</i>` : '<u>无 P0</u>'} · 待处理 <b>${op.length}</b> 项`;
+    return;
+  }
+  if (NAV.mode === 'safety') {
+    const open = RISKS.filter(r => !r.done);
+    const p0 = open.filter(r => r.lv === 'p0').length;
+    const loss = open.reduce((a, r) => a + r.amt, 0);
+    el.innerHTML = open.length
+      ? `<i>${p0 ? p0 + ' 项 P0 未闭环' : '无 P0'}</i> · 待处理 ${open.length} 项 · 影响 <b>$${fmt(loss)}</b> · 巡检 18:20`
+      : `<u>今日风险已清零</u> · 巡检 18:20 · 共处置 ${RISKS.length} 项`;
+  } else {
+    const ahead = (SALES_NOW / S.goal - FRAC_NOW) * 100;
+    // 剩余时间比「达成率」更有用 —— 达成率 KPI 卡里已经有了，重复等于浪费一行
+    const restMin = (24 * 60) - (S.nowH * 60 + S.nowM);
+    const restTxt = `${Math.floor(restMin / 60)}h${String(restMin % 60).padStart(2, '0')}m`;
+    el.innerHTML = `${ahead >= 0 ? '<u>领先</u>' : '<i>落后</i>'}时间进度 ${Math.abs(ahead).toFixed(1)}pt
+      · 预计全天 <b>$${fmt(FORECAST)}</b> · 距日终 <b>${restTxt}</b>`;
+  }
+}
+
+function setBadge(id, t, cls) {
+  const el = $(id); if (!el) return;
+  el.textContent = t; el.className = 'bdg on ' + cls;
+}
+
+/* 底部三块的「这块有没有火」 */
+function renderBadges() {
+  const risk = STOCK.filter(x => x.st === 'risk').length;
+  const low  = STOCK.filter(x => x.st === 'warn').length;
+  setBadge('bdg-stock', risk ? `${risk} 项告急` : (low ? `${low} 项偏低` : '全部安全'),
+           risk ? 'rd' : low ? 'am' : 'gn');
+
+  const bad  = MTX.reduce((a, r) => a + r.s.filter(v => v === 'x').length, 0);
+  const warn = MTX.reduce((a, r) => a + r.s.filter(v => v === 'w').length, 0);
+  setBadge('bdg-mtx', `${bad} 异常 · ${warn} 关注`, bad ? 'rd' : 'am');
+
+  const over = ADS.filter(a => a.acos > AD_TH).length;
+  setBadge('bdg-ad', over ? `${over} 个超标` : '全部达标', over ? 'rd' : 'gn');
+}
+
+function renderMeta() {
+  $('asof').textContent = `06-30 ${String(S.nowH).padStart(2,'0')}:${String(S.nowM).padStart(2,'0')}`;
+  $('stamp').textContent = `更新于 ${S.date} ${String(S.nowH).padStart(2,'0')}:${String(S.nowM).padStart(2,'0')} PDT`;
+  $('footNote').innerHTML = `口径：当日累计 = 站点时间 00:00 至当前 · 环比基数为<b>上周同日同时段</b>（非昨日） ·
+    预计全天按日内节奏外推 · 日终值与《销售日报》对齐 68,640 USD ｜ <span style="color:#7d6242">演示数据，结构复刻 2024 年实习期真实报表</span>`;
+}
+
+/* ════════════ 交互 ════════════ */
+/* 三态：全部 / 销量 / 安全。
+   🔴 之前只有两态且没有「全部」，点进任何一个就回不来 —— 用户点完才发现锁死了。
+   三态里「全部显示」放第一个，位置和「筛选器复位」的惯例一致。 */
+const NAV = { mode: 'all' };
+
+function syncNav() {
+  document.querySelectorAll('#nav button').forEach(b => {
+    const k = b.dataset.nav;
+    b.classList.toggle('on',
+      (k === 'all' && NAV.mode === 'all' && !ovOpen) ||
+      (k === 'sales' && NAV.mode === 'sales' && !ovOpen) ||
+      (k === 'safety' && NAV.mode === 'safety' && !ovOpen) ||
+      (k === 'detail' && ovOpen));
+  });
+}
+
+function setMode(m) {
+  // 再点一次当前项 = 取消，回到全部。三态按钮之外再给一条捷径，
+  // 因为「筛选」这个心智里，点第二下就是取消。
+  NAV.mode = (m !== 'all' && NAV.mode === m) ? 'all' : m;
+  m = NAV.mode;
+  const st = $('stage');
+  st.classList.toggle('focus-sales', m === 'sales');
+  st.classList.toggle('focus-safety', m === 'safety');
+  syncNav();
+  renderVerdict();
+}
+
+/* 明细页 */
+let ovOpen = false;
+function openOverlay() { ovOpen = true; $('ov').classList.add('on'); renderOverlay(); syncNav(); }
+function closeOverlay() { ovOpen = false; $('ov').classList.remove('on'); syncNav(); }
+
+function renderOverlay() {
+  const parentRows = PARENTS.map((p, i) => `
+    <div class="ov-tr d" style="grid-template-columns:34px 1fr 170px 160px 140px 120px 120px 130px">
+      <span class="rk">${String(i+1).padStart(2,'0')}</span>
+      <span class="nm"><b>${p.k}</b><i>· ${p.s}</i></span>
+      <span class="num">${fmt(p.full)}</span>
+      <span class="num">${fmt(p.v)}</span>
+      <span class="num">${fmt(p.goal)}</span>
+      <span class="num">${(p.rate*100).toFixed(1)}%</span>
+      <span class="num ${p.yoy>=0?'gn':'rd'}">${p.yoy>=0?'+':''}${p.yoy.toFixed(1)}%</span>
+      <span class="num ${p.rate>=FRAC_NOW?'gn':'am'}">${((p.rate-FRAC_NOW)*100).toFixed(1)}pt</span>
+    </div>`).join('');
+
+  const riskRows = RISKS.map((r, i) => `
+    <div class="ov-tr d" style="grid-template-columns:44px 330px 210px 110px 100px 1fr 120px">
+      <span><span class="ov-pill ${r.lv}">${r.lv.toUpperCase()}</span></span>
+      <span class="nm"><b>${r.t}</b></span>
+      <span class="mu" style="font-size:12px">${r.tag || '—'}</span>
+      <span class="num ${r.amt?'rd':'mu'}">${r.amt?'$'+fmt(r.amt):'—'}</span>
+      <span class="num mu">${r.unit || '—'}</span>
+      <span class="mu" style="font-size:12px">${r.act}</span>
+      <span class="num ${r.urgent?'rd':'mu'}">${r.dl}</span>
+    </div>`).join('');
+
+  const healthRows = HEALTH.map(h => `
+    <div class="ov-tr d" style="grid-template-columns:300px 180px 160px 140px 150px 1fr">
+      <span class="nm"><b>${h.k}</b></span>
+      <span class="num mu">${h.en}</span>
+      <span class="num">${h.txt}</span>
+      <span class="num ${h.st==='ok'?'gn':h.st==='warn'?'am':'rd'}">${h.st==='ok'?'安全':h.st==='warn'?'关注':'超阈'}</span>
+      <span class="num mu">${(h.w*100).toFixed(0)}%</span>
+      <span class="mu" style="font-size:12px">${h.risk}</span>
+    </div>`).join('');
+
+  $('ov').innerHTML = `
+    <header class="ov-hd">
+      <div class="hd-l">
+        <span class="live">LIVE</span>
+        <span>数据截至 <b>06-30 18:20</b></span>
+        <button class="btn-ghost" data-ov="back">返回大屏</button>
+        <span class="src">${RISKS.length} 项风险 · ${PARENTS.length} 个父 ASIN · ${HEALTH.length} 项账号指标</span>
+      </div>
+      <div class="title-wrap">
+        <span class="tick l"></span>
+        <span class="ribbon"><span>当日明细</span></span>
+        <span class="tick r"></span>
+      </div>
+      <div class="nav">
+        <button data-ov="back">大屏显示</button>
+        <button class="on" data-ov="detail">明细表显示</button>
+        <button data-ov="export">导出报告</button>
+      </div>
+    </header>
+
+    <div class="ov-body">
+      <div class="ov-sec">
+        <h3>父 ASIN 当日达成</h3>
+        <span class="sub">累计 ${fmt(SALES_NOW)} / 日目标 ${fmt(S.goal)} = 79.8%　·　时间进度 ${(FRAC_NOW*100).toFixed(1)}%</span>
+        <span class="line"></span>
+        <span class="rt">环比基数为上周同日同时段</span>
+      </div>
+      <div class="ov-tbl" style="flex:0 0 auto">
+        <div class="ov-tr h" style="grid-template-columns:34px 1fr 170px 160px 140px 120px 120px 130px">
+          <span>#</span><span>父 ASIN</span><span style="text-align:right">日终实际</span>
+          <span style="text-align:right">当日累计</span><span style="text-align:right">日目标</span>
+          <span style="text-align:right">达成率</span><span style="text-align:right">同比</span>
+          <span style="text-align:right">vs 时间进度</span>
+        </div>
+        ${parentRows}
+      </div>
+
+      <div class="ov-sec">
+        <h3>风险明细</h3>
+        <span class="sub">涉及金额 $${fmt(RISKS.reduce((a,r)=>a+r.amt,0))}　·　P0 ${RISKS.filter(r=>r.lv==='p0').length} / P1 ${RISKS.filter(r=>r.lv==='p1').length} / P2 ${RISKS.filter(r=>r.lv==='p2').length}</span>
+        <span class="line"></span>
+        <span class="rt">按严重度与影响金额排序</span>
+      </div>
+      <div class="ov-tbl">
+        <div class="ov-tr h" style="grid-template-columns:44px 330px 210px 110px 100px 1fr 120px">
+          <span>级别</span><span>风险项</span><span>类型</span>
+          <span style="text-align:right">金额</span><span style="text-align:right">口径</span>
+          <span>建议动作</span><span style="text-align:right">时限</span>
+        </div>
+        ${riskRows}
+      </div>
+
+      <div class="ov-sec">
+        <h3>账号健康</h3>
+        <span class="sub">全部指标对标亚马逊卖家平台阈值</span>
+        <span class="line"></span>
+        <span class="rt">${HEALTH.filter(h=>h.st!=='ok').length} 项需关注</span>
+      </div>
+      <div class="ov-tbl" style="flex:0 0 auto">
+        <div class="ov-tr h" style="grid-template-columns:300px 180px 160px 140px 150px 1fr">
+          <span>指标</span><span style="text-align:right">阈值</span>
+          <span style="text-align:right">当前</span><span style="text-align:right">状态</span>
+          <span style="text-align:right">量程位置</span><span>越线后果</span>
+        </div>
+        ${healthRows}
+      </div>
+    </div>
+
+    <div class="ov-ft">
+      <span>导出 PDF 固定 2 页：大屏 / 明细（父 ASIN · 风险 · 账号健康）</span>
+      <span>${S.date} 18:20 PDT · US 站</span>
+    </div>`;
+
+  $('ov').onclick = e => {
+    const b = e.target.closest('[data-ov]'); if (!b) return;
+    const k = b.dataset.ov;
+    if (k === 'back' || k === 'detail') closeOverlay();
+    if (k === 'export') window.print();
+  };
+}
+
+/* ════════════ 启动 ════════════ */
+function fit() {
+  let s = Math.min(innerWidth / 1920, innerHeight / 1080);
+  s = Math.max(Math.floor(s * 50) / 50, 0.3);
+  const st = $('stage');
+  st.style.transform = `scale(${s})`;
+  st.style.left = Math.round((innerWidth - 1920 * s) / 2) + 'px';
+  st.style.top = Math.round((innerHeight - 1080 * s) / 2) + 'px';
+}
+
+function renderAll() {
+  safe(renderKPI, 'kpi');
+  safe(renderCurve, 'curve');
+  safe(renderASIN, 'asin');
+  safe(renderRisk, 'risk');
+  safe(renderHealth, 'health');
+  safe(renderSource, 'source');
+  safe(renderStock, 'stock');
+  safe(renderMtx, 'mtx');
+  safe(renderAd, 'ad');
+  safe(renderMeta, 'meta');
+  safe(renderVerdict, 'verdict');
+  safe(renderBadges, 'badges');
+  /* 明细页常驻渲染：打印会把它当第 2 页强制显示，
+     只靠 openOverlay 渲染，没点开就导出的第 2 页会是空白 */
+  safe(renderOverlay, 'overlay');
+  syncNav();
+  requestAnimationFrame(() => $('stage').classList.add('ready'));
+}
+
+$('nav').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const k = b.dataset.nav;
+  if (k === 'all' || k === 'sales' || k === 'safety') setMode(k);
+  else if (k === 'detail') openOverlay();
+  else if (k === 'export') window.print();
+};
+/* 刷新：原来只改按钮文字，时间戳和数字纹丝不动，等于假的。
+   现在推进 2 分钟 + 全体面板短暂降亮再重放动画 —— 让人看得出「刚取过数」。 */
+$('refresh').onclick = () => {
+  const btn = $('refresh'), st = $('stage');
+  if (btn.disabled) return;
+  btn.disabled = true; btn.textContent = '取数中';
+  st.classList.add('refreshing');
+  setTimeout(() => {
+    S.nowM += 2;
+    if (S.nowM >= 60) { S.nowM -= 60; S.nowH = Math.min(S.nowH + 1, 23); }
+    renderMeta(); renderVerdict(); renderBadges();
+    renderAll();
+    st.classList.remove('refreshing');
+    btn.textContent = '刷新'; btn.disabled = false;
+  }, 460);
+};
+
+/* Esc 退出明细 —— 大屏上唯一的「返回」不能只靠一个按钮 */
+addEventListener('keydown', e => {
+  if (e.key === 'Escape' && ovOpen) closeOverlay();
+});
+
+addEventListener('resize', fit);
+fit();
+renderAll();
+
+/* ═══════════ 全局筛选（只收口径，不折算） ═══════════
+   实时看板的值由 24 小时权重曲线实算出来，乘站点系数会让「当前累计」和
+   「日终目标」脱节。所以这里只同步口径标签，数字保持真实。 */
+const FILT = { site:'全站点', store:'全部店铺', product:'全部产品', date:'今天' };
+
+function fPaint() {
+  const a = [
+    FILT.site !== '全站点' ? ['站点', FILT.site] : null,
+    FILT.store !== '全部店铺' ? ['店铺', FILT.store] : null,
+    FILT.product !== '全部产品' ? ['产品', FILT.product] : null
+  ].filter(Boolean);
+  let el = document.getElementById('fchip');
+  if (!a.length) { if (el) el.remove(); return; }
+  if (!el) { el = document.createElement('div'); el.id = 'fchip'; document.body.appendChild(el); }
+  el.innerHTML = '<i>当前口径</i>' +
+    a.map(x => '<span><u>' + x[0] + '</u>' + x[1] + '</span>').join('') +
+    '<b class="rt">实时 · 不折算</b>';
+}
+
+window.addEventListener('message', e => {
+  if (!e.data || e.data.type !== 'amz:filter') return;
+  Object.assign(FILT, e.data.sel || {});
+  fPaint();
+});
+try { parent.postMessage({ type: 'amz:ask' }, '*'); } catch (err) {}
+</script>
+</body>
+</html>
