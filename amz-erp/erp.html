@@ -609,8 +609,8 @@ input{font-family:inherit}
             <svg class="sel-ar" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>
           </button>
           <div class="sel-list" id="selList">
-            <div class="sel-opt on" data-acc="admin"><b>admin</b><i>管理员 · 全站点 · 8 项</i><u>默认</u></div>
-            <div class="sel-opt" data-acc="operator"><b>operator</b><i>运营专员 · US 站 · 7 项</i></div>
+            <div class="sel-opt on" data-acc="admin"><b>admin</b><i>管理员 · 全站点 · 9 项</i><u>默认</u></div>
+            <div class="sel-opt" data-acc="operator"><b>operator</b><i>运营专员 · US 站 · 8 项</i></div>
           </div>
         </div>
       </div>
@@ -734,6 +734,7 @@ const MENU = [
   ]},
   { g:'运营', items:[
     { k:'amz',     t:'亚马逊 · US', ic:'box' },
+    { k:'wms',     t:'进销存',      ic:'sku' },
     { k:'product', t:'产品详情',    ic:'sku' },
     { k:'site',    t:'独立站',      ic:'globe' },
   ]},
@@ -912,11 +913,12 @@ function buildMenu() {
   };
 }
 
-/* 菜单 key → 实际页面文件。9 个入口全部接上了。 */
+/* 菜单 key → 实际页面文件。10 个入口全部接上了。 */
 const PAGES = {
   monitor: 'index.html',
   board:   'board.html',
   amz:     'amz.html',
+  wms:     'wms.html',
   product: 'product.html',
   site:    'site.html',
   ads:     'ads.html',
@@ -998,7 +1000,7 @@ const STORE_SITE = { 'AMZ-US-01': 'US 站', 'AMZ-US-02': 'US 站', 'AMZ-UK-01': 
 /* 每个模块自己的默认时间口径。经营总览是月度页，切过去时顶栏该显示「近 30 天」；
    用户一旦手动改过日期（dateTouched），切页就不再覆盖他的选择。 */
 const DEF_DATE = {
-  monitor:'今天', board:'近 30 天', amz:'今天', product:'近 30 天',
+  monitor:'今天', board:'近 30 天', amz:'今天', wms:'近 30 天', product:'近 30 天',
   site:'近 30 天', ads:'近 30 天', kw:'近 30 天', report:'近 30 天', dq:'近 30 天'
 };
 let dateTouched = false;
