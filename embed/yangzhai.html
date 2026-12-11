@@ -1,0 +1,1341 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>阳宅测算 · 名位九宫</title>
+<style>
+  :root{
+    --bg:#04080f;
+    --panel:rgba(11,23,42,.72);
+    --line:rgba(56,160,255,.16);
+    --line-2:rgba(56,160,255,.30);
+    --t1:#e8f3ff;
+    --t2:#93b0cc;
+    --t3:#5b7a99;
+    --cy:#38bdf8;
+    --cy-2:#22d3ee;
+    --jin:#f5a524;
+    --ji:#4cd6c4;
+    --ping:#c7a76a;
+    --xiong:#ff6b6b;
+    --num:"Cascadia Mono",ui-monospace,Consolas,"Courier New",monospace;
+    --serif:"Songti SC","STSong","SimSun",serif;
+    /* 五行色：金木水火土 */
+    --wx-jin:#d9e8f7;
+    --wx-mu:#63d3a6;
+    --wx-shui:#4cc9f0;
+    --wx-huo:#ff8a72;
+    --wx-tu:#e6bd72;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:var(--bg);overflow:hidden}
+  body{font-family:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:var(--t1);-webkit-font-smoothing:antialiased}
+
+  #stage{
+    position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;
+    background:
+      radial-gradient(980px 600px at 3% -10%,rgba(34,211,238,.13),transparent 60%),
+      radial-gradient(1200px 720px at 97% 114%,rgba(56,120,255,.14),transparent 62%),
+      radial-gradient(760px 520px at 50% 52%,rgba(56,189,248,.06),transparent 68%),
+      var(--bg);
+    display:grid;
+    grid-template-rows:58px 56px 1fr 18px;
+    gap:12px;
+    padding:14px 16px 10px;
+  }
+  #stage::before{
+    content:"";position:absolute;inset:0;pointer-events:none;
+    background-image:linear-gradient(rgba(56,160,255,.045) 1px,transparent 1px),
+                     linear-gradient(90deg,rgba(56,160,255,.045) 1px,transparent 1px);
+    background-size:60px 60px;
+    mask-image:radial-gradient(circle at 50% 46%,rgba(0,0,0,.9),transparent 80%);
+  }
+
+  /* ---------- header ---------- */
+  .hd{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:16px;position:relative;z-index:2;min-width:0}
+  .hd-l{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--t3);min-width:0;white-space:nowrap}
+  .hd-l .dot{width:6px;height:6px;border-radius:50%;background:var(--cy);box-shadow:0 0 8px var(--cy)}
+  .hd-l b{color:#bcd4ea;font-weight:500}
+  .chip{
+    font-family:var(--num);font-size:10px;letter-spacing:.04em;color:rgba(120,200,245,.9);
+    background:rgba(56,189,248,.08);border:1px solid rgba(56,189,248,.24);
+    border-radius:2px;padding:2px 7px;white-space:nowrap
+  }
+  .title-wrap{display:flex;align-items:center;gap:12px;justify-self:center;min-width:0}
+  .ribbon{
+    position:relative;display:inline-block;padding:7px 46px;white-space:nowrap;
+    clip-path:polygon(18px 0,calc(100% - 18px) 0,100% 50%,calc(100% - 18px) 100%,18px 100%,0 50%);
+    background:linear-gradient(180deg,rgba(56,180,255,.20),rgba(20,60,110,.45));
+  }
+  .ribbon::after{
+    content:"";position:absolute;inset:1px;
+    clip-path:polygon(18px 0,calc(100% - 18px) 0,100% 50%,calc(100% - 18px) 100%,18px 100%,0 50%);
+    background:linear-gradient(180deg,rgba(4,10,20,.55),rgba(6,16,32,.85));
+  }
+  .ribbon span{
+    position:relative;z-index:2;font-size:26px;letter-spacing:.16em;color:#dff3ff;font-weight:600;
+    text-shadow:0 0 16px rgba(56,189,248,.7),0 0 34px rgba(56,189,248,.3);
+  }
+  .tick{flex:0 0 92px;height:1px;background:linear-gradient(90deg,transparent,rgba(56,189,248,.55))}
+  .tick.r{background:linear-gradient(270deg,transparent,rgba(56,189,248,.55))}
+  .hd-r{display:flex;gap:8px;justify-self:end;align-items:center;min-width:0}
+  /* 用房容器只作分组占位：display:contents 让 4 颗按钮直接参与父级的等分 */
+  .uses{display:contents}
+
+  /* ---------- 身份条 ---------- */
+  /* 一行两类控制：左边九枚身份键（各安其位 + 八人）均分剩余宽度且互斥单选，
+     右边四个附加用房固定宽、贴右、也是一组互斥。中间一条竖线分两组。 */
+  .roles{
+    display:flex;align-items:center;gap:8px;min-width:0;height:38px;
+    background:rgba(9,18,32,.58);border:1px solid var(--line);border-radius:4px;
+    padding:0 14px;position:relative;z-index:3
+  }
+  .roles .rlb,.roles .role{flex:1 1 0;min-width:0}
+  /* 「各安其位」= 复位键：点它，当前身份回到自己的宫，上卦下卦同为一卦。
+     与八个身份按钮同宽同高同间距，只是底色压深一档，读作「动作」而非「选择」。 */
+  .rlb{
+    height:36px;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;
+    font-family:inherit;font-size:14px;letter-spacing:.1em;color:rgba(200,224,242,.86);
+    background:linear-gradient(180deg,rgba(24,46,76,.92),rgba(8,18,32,.92));
+    border:1px solid rgba(56,189,248,.34);border-radius:4px;position:relative;
+    transition:border-color .2s,box-shadow .2s,color .2s,transform .12s
+  }
+  .rlb:hover{border-color:rgba(56,189,248,.75);color:#eaf6ff;
+    box-shadow:inset 0 0 18px rgba(56,189,248,.20),0 0 16px rgba(56,189,248,.16)}
+  .rlb:active{transform:translateY(1px)}
+  /* 基准态：整行唯一亮起的是这一颗 */
+  .rlb.on{
+    color:#eaf6ff;border-color:rgba(56,189,248,.72);
+    background:linear-gradient(180deg,rgba(56,189,248,.24),rgba(20,80,140,.34));
+    box-shadow:inset 0 0 18px rgba(56,189,248,.18),0 0 14px rgba(56,189,248,.12)
+  }
+  /* 身份 = 按钮：按得下去、按下去有回弹。右侧「卦名上·卦名下」就是按下后
+     的结果预告 —— 点它，人回到本位，上卦下卦同为一卦。 */
+  /* 整行一个语汇：各安其位 / 八身份 / 四用房，同高、同宽（13 等分）、同字体 */
+  .role,.use{
+    flex:1 1 0;min-width:0;height:36px;display:flex;align-items:center;justify-content:center;gap:8px;
+    background:linear-gradient(180deg,rgba(16,32,56,.72),rgba(8,18,32,.72));
+    border:1px solid var(--line);border-radius:4px;cursor:pointer;
+    font-family:inherit;color:var(--t2);font-size:14px;letter-spacing:.06em;
+    transition:border-color .2s,color .2s,background .2s,box-shadow .2s,transform .12s;
+    position:relative;overflow:visible
+  }
+  /* 用房那颗：字距略收，一句读完；与身份键的唯一差别是左侧一道分组线 */
+  .use{letter-spacing:.04em}
+  .use:first-of-type::before{
+    content:"";position:absolute;left:-4px;top:50%;transform:translateY(-50%);
+    width:1px;height:20px;pointer-events:none;
+    background:linear-gradient(180deg,transparent,rgba(56,180,255,.5),transparent)
+  }
+  .role .rn{font-size:14px;letter-spacing:.06em;white-space:nowrap}
+  .role .rs{display:flex;align-items:baseline;gap:3px;white-space:nowrap;
+    font-size:10px;letter-spacing:.04em;color:rgba(110,150,182,.72);transition:color .2s}
+  .role .rs b{font-family:var(--serif);font-size:10px;font-weight:600;
+    color:rgba(178,212,238,.92);transition:color .2s}
+  .role:hover,.use:hover{color:var(--t1);border-color:var(--line-2);
+    box-shadow:inset 0 0 0 1px rgba(56,189,248,.14)}
+  .role:active,.use:active{transform:translateY(1px)}
+  .role.on,.use.on{
+    color:#dff3ff;border-color:rgba(56,189,248,.6);
+    background:linear-gradient(180deg,rgba(56,189,248,.22),rgba(20,80,140,.28));
+    box-shadow:inset 0 0 18px rgba(56,189,248,.16),0 0 14px rgba(56,189,248,.10)
+  }
+  .role.on .rs{color:rgba(150,215,248,.82)}
+  .role.on .rs b{color:#d2f1ff}
+  .role.on::after,.use.on::after{
+    content:"";position:absolute;left:0;right:0;bottom:0;height:2px;
+    background:linear-gradient(90deg,transparent,var(--cy),transparent)
+  }
+  /* 长幼分组：尊位｜三男｜三女。分隔线绝对定位在 gap 里，不吃格宽，
+     所以九格仍然是等宽等距 */
+  .role[data-role="zhen"]::before,.role[data-role="xun"]::before{
+    content:"";position:absolute;left:-5px;top:50%;transform:translateY(-50%);
+    width:1px;height:20px;pointer-events:none;
+    background:linear-gradient(180deg,transparent,rgba(56,180,255,.5),transparent)
+  }
+
+  /* 悬浮说明：即时出现，不等系统 title 的那一秒 */
+  .role .tip,.rlb .tip,.use .tip{
+    position:absolute;left:50%;top:calc(100% + 10px);z-index:60;
+    transform:translateX(-50%) translateY(-5px);opacity:0;pointer-events:none;
+    padding:9px 13px;border-radius:4px;white-space:nowrap;text-align:left;
+    background:rgba(6,14,26,.97);border:1px solid rgba(56,189,248,.34);
+    box-shadow:0 12px 32px rgba(0,0,0,.62),inset 0 1px 0 rgba(120,200,245,.12);
+    transition:opacity .16s ease,transform .16s cubic-bezier(.16,1,.3,1)
+  }
+  .role .tip::before,.rlb .tip::before,.use .tip::before{
+    content:"";position:absolute;left:50%;top:-5px;width:8px;height:8px;
+    transform:translateX(-50%) rotate(45deg);
+    background:rgba(6,14,26,.97);
+    border-left:1px solid rgba(56,189,248,.34);border-top:1px solid rgba(56,189,248,.34)
+  }
+  .role .tip b,.rlb .tip b,.use .tip b{display:block;font-size:14px;font-weight:400;line-height:1.4;
+    color:#e6f6ff;letter-spacing:.02em}
+  .role .tip i,.rlb .tip i,.use .tip i{display:block;font-style:normal;font-size:10px;line-height:1.5;
+    color:#7f9db9;letter-spacing:.03em;margin-top:4px}
+  .role:hover .tip,.rlb:hover .tip,.use:hover .tip{opacity:1;transform:translateX(-50%) translateY(0)}
+  .role:hover,.use:hover{z-index:30}
+  /* 首尾两格贴边：居中的卡会被舞台边界切掉，改成贴边对齐 */
+  .rlb .tip{left:0;transform:translateY(-5px)}
+  .rlb .tip::before{left:44px}
+  .rlb:hover .tip{transform:translateY(0)}
+  .role[data-role="dui"] .tip,.use:last-of-type .tip{left:auto;right:0;transform:translateY(-5px)}
+  .role[data-role="dui"] .tip::before,.use:last-of-type .tip::before{left:auto;right:44px}
+  .role[data-role="dui"]:hover .tip,.use:last-of-type:hover .tip{transform:translateY(0)}
+  /* 按下后的确认：按钮自己亮一圈，说明「已经站在本位了」 */
+  .role.pulse,.rlb.pulse{animation:rolePulse .5s cubic-bezier(.16,1,.3,1)}
+  @keyframes rolePulse{
+    0%{box-shadow:inset 0 0 0 0 rgba(56,189,248,.55),0 0 0 0 rgba(56,189,248,.42)}
+    60%{box-shadow:inset 0 0 0 1px rgba(56,189,248,.45),0 0 18px 2px rgba(56,189,248,.22)}
+    100%{box-shadow:inset 0 0 0 1px rgba(56,189,248,.30),0 0 10px 0 rgba(56,189,248,.10)}
+  }
+
+  /* ---------- main ---------- */
+  .main{display:grid;grid-template-columns:382px 1fr 382px;gap:12px;min-height:0;position:relative;z-index:2}
+  .col{display:grid;gap:12px;min-height:0}
+  .col-l{grid-template-rows:auto 1fr}
+  .col-r{grid-template-rows:auto 1fr}
+
+  .panel{
+    position:relative;background:var(--panel);border:1px solid var(--line);border-radius:4px;
+    padding:12px 14px;display:flex;flex-direction:column;min-height:0;overflow:hidden
+  }
+  .panel::before{
+    content:"";position:absolute;left:0;top:0;width:100%;height:1px;
+    background:linear-gradient(90deg,transparent,rgba(56,189,248,.55),transparent)
+  }
+  .ph{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex:0 0 auto}
+  .ph h2{font-size:14px;font-weight:600;letter-spacing:.1em;color:#dceaf8;display:flex;align-items:center;gap:7px}
+  .ph .idx{
+    font-family:var(--num);font-size:10px;letter-spacing:.04em;color:rgba(120,200,245,.9);
+    background:rgba(56,189,248,.10);border:1px solid rgba(56,189,248,.26);border-radius:1px;padding:2px 4px
+  }
+  .ph .meta{margin-left:auto;font-family:var(--num);font-size:10px;color:var(--t3);letter-spacing:.02em;white-space:nowrap}
+
+  /* ---------- 身份档案 ---------- */
+  .prof{display:grid;grid-template-columns:auto 1fr;gap:14px;align-items:center;margin-bottom:12px}
+  .prof-gua{
+    width:86px;height:86px;border-radius:4px;display:flex;align-items:center;justify-content:center;
+    font-family:var(--serif);font-size:46px;color:#eaf7ff;
+    background:radial-gradient(circle at 50% 40%,rgba(56,189,248,.18),rgba(9,18,32,.9) 70%);
+    border:1px solid rgba(56,189,248,.3);
+    text-shadow:0 0 22px rgba(56,189,248,.55)
+  }
+  .prof-main b{display:block;font-size:22px;color:#eaf7ff;letter-spacing:.1em;font-weight:600}
+  .prof-main span{display:block;font-size:14px;color:var(--t3);letter-spacing:.06em;margin-top:3px}
+  .prof-main .tags{display:flex;gap:5px;margin-top:9px;flex-wrap:wrap}
+  .tag{font-size:10px;padding:2px 6px;border-radius:2px;letter-spacing:.04em;
+    background:rgba(56,189,248,.10);border:1px solid rgba(56,189,248,.22);color:#9fd2ee}
+
+  .kv{display:flex;flex-direction:column;gap:0;flex:0 0 auto}
+  .kv .row{display:grid;grid-template-columns:76px 1fr;gap:10px;align-items:baseline;
+    padding:7px 0;border-bottom:1px dashed rgba(56,160,255,.10);font-size:14px}
+  .kv .row:last-child{border-bottom:0}
+  .kv .row em{font-style:normal;color:var(--t3);font-size:14px;letter-spacing:.06em}
+  .kv .row b{color:#d8e8f6;font-weight:500;letter-spacing:.04em}
+  .kv .row b .mono{font-family:var(--num);font-size:14px;color:var(--t3)}
+
+  /* ---------- 法源 ---------- */
+  .src{display:flex;flex-direction:column;gap:10px;min-height:0;overflow:auto}
+  .src q{
+    display:block;font-size:14px;line-height:1.85;color:#a9c4dd;quotes:none;
+    padding-left:11px;border-left:2px solid rgba(56,189,248,.35)
+  }
+  .src q em{font-style:normal;color:#e2f1ff}
+  .src p{font-size:14px;line-height:1.8;color:var(--t3)}
+  .src .rule{
+    display:grid;grid-template-columns:64px 1fr;gap:8px;align-items:center;
+    background:rgba(56,189,248,.05);border:1px solid rgba(56,189,248,.14);border-radius:3px;padding:8px 10px
+  }
+  .src .rule b{font-family:var(--serif);font-size:18px;color:#9fe4ff;text-align:center}
+  .src .rule span{font-size:14px;color:var(--t2);line-height:1.6}
+
+  /* ---------- 九宫格 ---------- */
+  .board{position:relative;min-height:0;min-width:0}
+  /* 九宫格铺满中列：格子是横向长方形，中宫随之不方 —— 两侧不留空 */
+  .grid9{
+    position:absolute;inset:0;display:grid;
+    grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);
+    gap:9px
+  }
+  .grid9::before{   /* 九宫外框：一圈极淡的青光，把 8 宫箍成一块 */
+    content:"";position:absolute;inset:-11px;border:1px solid rgba(56,189,248,.13);
+    border-radius:6px;pointer-events:none;
+    box-shadow:inset 0 0 46px rgba(56,189,248,.06)
+  }
+
+  /* 行序：方位行 →（主区：卦名 + 六爻 + 六亲/所主）→ 化卦底板。
+     格子是横向长方形，六亲与所主挪到卦名右边，右侧不留空洞 */
+  .cell{
+    position:relative;display:grid;grid-template-rows:auto 1fr auto;gap:2px;
+    padding:11px 13px 10px;text-align:left;font-family:inherit;cursor:pointer;
+    background:linear-gradient(180deg,rgba(13,27,48,.92),rgba(7,15,28,.94));
+    border:1px solid var(--line);border-radius:4px;overflow:hidden;
+    transition:border-color .2s,box-shadow .2s,transform .2s;
+    animation:cellIn .5s cubic-bezier(.22,1,.36,1) backwards;   /* both 会让 to{transform:none} 常驻，把 hover 的位移压死 */
+    animation-delay:calc(var(--i) * 45ms)
+  }
+  @keyframes cellIn{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}
+  .cell::before{    /* 五行色：只做极淡的角部染色，不抢文字 */
+    content:"";position:absolute;inset:0;pointer-events:none;
+    background:radial-gradient(120% 90% at 100% 0%,color-mix(in srgb,var(--wx) 14%,transparent),transparent 62%);
+  }
+  .cell:hover{border-color:var(--line-2);box-shadow:0 0 16px rgba(56,189,248,.10)}
+  .cell.is-sel{
+    border-color:rgba(56,189,248,.62);
+    box-shadow:0 0 0 1px rgba(56,189,248,.22) inset,0 0 22px rgba(56,189,248,.16)
+  }
+  .cell.is-home{box-shadow:inset 2px 0 0 rgba(245,165,36,.85)}
+
+  .ct{display:flex;align-items:center;gap:6px;font-size:10px;letter-spacing:.08em;position:relative;z-index:1}
+  .ct .dir{color:#bcd8ee;font-size:14px;letter-spacing:.06em}
+  .ct .num{margin-left:auto;font-family:var(--num);font-size:10px;color:var(--t3)}
+  .ct .home{
+    font-size:10px;letter-spacing:.06em;color:#ffd08a;background:rgba(245,165,36,.12);
+    border:1px solid rgba(245,165,36,.4);border-radius:2px;padding:1px 4px
+  }
+
+  .cm{display:flex;align-items:center;gap:14px;min-height:0;position:relative;z-index:1}
+  .cmeta{display:flex;flex-direction:column;gap:5px;min-width:0}
+  /* 方位竖排：一是竖匾的读法（传统九宫图就这么标方位），二是横排两字要吃掉 120px，
+     竖向只占 64px，省下的宽度留给六亲与所主，格子也不会显得空 */
+  .gz{
+    font-family:var(--serif);font-size:66px;line-height:1;color:var(--wx);font-weight:600;
+    writing-mode:vertical-rl;letter-spacing:.04em;white-space:nowrap;
+    text-shadow:0 0 26px color-mix(in srgb,var(--wx) 55%,transparent)
+  }
+  /* 六爻：6 条 5px 的爻线，阴爻断成两段。宽度 62 才看得出「断」 */
+  .bars{display:flex;flex-direction:column;gap:4px;width:78px;flex:0 0 auto;opacity:.9}
+  .bars i{display:block;height:6px;border-radius:1px;background:var(--wx)}
+  .bars i.n{background:transparent;display:flex;gap:9px}
+  .bars i.n s{flex:1;height:6px;background:var(--wx);border-radius:1px}
+
+  .crole{font-size:14px;color:var(--t2);letter-spacing:.08em;position:relative;z-index:1}
+  .crole em{font-style:normal;color:var(--t3);font-size:10px;margin-left:6px}
+
+  .czhu{font-size:10px;color:#5b7a99;letter-spacing:.04em;position:relative;z-index:1}
+  .chex{
+    margin-top:6px;padding-top:8px;border-top:1px solid rgba(56,160,255,.12);
+    display:flex;align-items:baseline;gap:7px;position:relative;z-index:1;min-width:0
+  }
+  .chex b{font-family:var(--serif);font-size:22px;color:#eaf6ff;font-weight:600;letter-spacing:.06em;white-space:nowrap}
+  .chex i{font-style:normal;font-size:10px;color:var(--t3);letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .chex em{margin-left:auto;font-style:normal;font-size:10px;letter-spacing:.06em;padding:1px 5px;border-radius:2px;white-space:nowrap;flex:0 0 auto}
+  .t-ji{color:#8ff0e2;background:rgba(76,214,196,.12);border:1px solid rgba(76,214,196,.34)}
+  .t-ping{color:#e6ca90;background:rgba(199,167,106,.12);border:1px solid rgba(199,167,106,.32)}
+  .t-xiong{color:#ffa3a3;background:rgba(255,107,107,.12);border:1px solid rgba(255,107,107,.32)}
+  .t-home{color:#ffd08a;background:rgba(245,165,36,.14);border:1px solid rgba(245,165,36,.42)}
+
+  /* 中宫 */
+  .cell.center{
+    grid-column:2;grid-row:2;cursor:default;padding:8px;
+    display:grid;grid-template-rows:auto 1fr auto;gap:0;
+    background:radial-gradient(circle at 50% 46%,rgba(18,42,72,.95),rgba(5,11,22,.97) 72%)
+  }
+  .cell.center::before{display:none}
+  .cell.center:hover{box-shadow:none;border-color:var(--line)}
+  .cmh{font-size:10px;letter-spacing:.22em;color:rgba(120,200,245,.8);text-align:center;position:relative;z-index:1}
+  .cmwrap{position:relative;display:flex;align-items:center;justify-content:center;min-height:0}
+  .cmwrap svg{width:100%;height:100%;max-width:100%;max-height:100%;overflow:visible}
+  .cmf{font-size:10px;letter-spacing:.1em;color:var(--t3);text-align:center;position:relative;z-index:1}
+  .cmf b{color:#9fc0dc;font-weight:500}
+
+  .cm-ring{fill:none;stroke:rgba(56,189,248,.30);stroke-width:1}
+  .cm-ring2{fill:none;stroke:rgba(56,189,248,.16);stroke-width:.8}
+  .cm-tk{stroke:rgba(120,200,245,.42);stroke-width:.9}
+  .cm-tk.mj{stroke:rgba(120,200,245,.75);stroke-width:1.3}
+  .cm-inner{fill:rgba(6,14,26,.8);stroke:rgba(56,189,248,.24);stroke-width:.8}
+  .cm-taiji{pointer-events:none}
+  .cm-labels{position:absolute;inset:0;pointer-events:none}
+  .cm-lab{
+    position:absolute;transform:translate(-50%,-50%);
+    font-family:var(--serif);font-size:14px;line-height:1;color:#9fc0dc;letter-spacing:.02em;
+    transition:color .3s,text-shadow .3s
+  }
+  .cm-lab.on{color:#7fe0ff;text-shadow:0 0 10px rgba(56,189,248,.75)}
+  .cm-wedge{fill:rgba(56,189,248,.22);stroke:rgba(56,189,248,.5);stroke-width:.8}
+  .cm-hub{fill:#0a1524;stroke:rgba(56,189,248,.6);stroke-width:1}
+  .nd-s{fill:#ff7b6e}
+  .nd-n{fill:rgba(200,220,240,.55)}
+  /* 旋转用 JS 对 transform 属性做补间（CSS 的 transform-origin 在 viewBox 为
+     -100..100 时会解析成 (100,100)，即右下角 —— 整个指针会被转到画外，实测踩过）。 */
+
+  /* ---------- 判读 ---------- */
+  .jd-head{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;margin-bottom:12px}
+  .jd-name{font-family:var(--serif);font-size:30px;color:#eaf6ff;letter-spacing:.1em;font-weight:600;line-height:1.15}
+  .jd-x{font-size:14px;color:var(--t3);letter-spacing:.08em;margin-top:4px}
+  .jd-bars{display:flex;flex-direction:column;gap:3.5px;width:62px}
+  .jd-bars i{display:block;height:5px;border-radius:1px;background:#9fc0dc}
+  .jd-bars i.n{display:flex;gap:7px;background:transparent}
+  .jd-bars i.n s{flex:1;height:5px;background:#9fc0dc;border-radius:1px}
+
+  .jd-rows{display:flex;flex-direction:column;gap:0;margin-bottom:12px}
+  .jd-rows .r{display:grid;grid-template-columns:70px 1fr;gap:10px;align-items:baseline;
+    padding:7px 0;border-bottom:1px dashed rgba(56,160,255,.10);font-size:14px}
+  .jd-rows .r:last-child{border-bottom:0}
+  .jd-rows .r em{font-style:normal;color:var(--t3);font-size:10px;letter-spacing:.08em}
+  .jd-rows .r b{color:#d8e8f6;font-weight:500;letter-spacing:.04em}
+  .jd-rows .r b.good{color:#8ff0e2}
+  .jd-rows .r b.mid{color:#e6ca90}
+  .jd-rows .r b.bad{color:#ffa3a3}
+
+  /* ---------- 八宫速查 ---------- */
+  /* ---------- 应验 · 解卦 ---------- */
+  .rd{flex:1;min-height:0;display:flex;flex-direction:column;overflow-y:auto}
+  .rd-h{display:flex;align-items:center;gap:10px;flex:0 0 auto;padding-bottom:8px;
+    border-bottom:1px solid rgba(56,160,255,.14)}
+  .rd-h b{font-family:var(--serif);font-size:22px;color:#eaf6ff;letter-spacing:.08em;white-space:nowrap}
+  .rd-h em{font-style:normal;font-size:10px;color:var(--t3);letter-spacing:.05em;white-space:nowrap}
+  .rd-h .tg{margin-left:auto;font-style:normal;font-size:10px;letter-spacing:.06em;
+    padding:2px 7px;border-radius:2px;white-space:nowrap}
+  .rd-sec{flex:0 0 auto;display:flex;flex-direction:column;gap:6px;padding-top:10px;min-width:0}
+  .rd-sec.jie{border-top:1px dashed rgba(56,160,255,.22);padding-top:10px}
+  /* 附录：同一方位的八种住法（六十四局的「列」），压到 10/14 两档，不抢主内容 */
+  .rd-sec.same{margin-top:auto;padding-top:10px;border-top:1px dashed rgba(56,160,255,.22);flex:1;min-height:0}
+  .sm{display:flex;flex-direction:column;flex:1;min-height:0}
+  .smr{display:grid;grid-template-columns:58px 1fr 34px;gap:8px;align-items:center;
+    flex:1 1 25px;min-height:25px;max-height:48px;
+    font-size:14px;color:var(--t2);border-bottom:1px solid rgba(56,160,255,.05)}
+  .smr:last-child{border-bottom:0}
+  .smr.on{background:rgba(56,189,248,.07);box-shadow:inset 2px 0 0 var(--cy)}
+  .smr .g{color:#cfe0ef;letter-spacing:.04em;white-space:nowrap}
+  .smr .h{font-family:var(--serif);font-size:14px;color:#d8e8f6;white-space:nowrap}
+  .smr .tg{font-style:normal;font-size:10px;text-align:center;border-radius:2px;padding:1px 0}
+  .rd-lb{font-size:10px;letter-spacing:.3em;color:rgba(120,200,245,.85);flex:0 0 auto}
+  .rd-p{font-size:14px;line-height:1.65;color:#a9c4dd;letter-spacing:.01em}
+  .rd-p b{color:#dff3ff;font-weight:500}
+  .rd-sec.jie .rd-p{color:#d3e5f4}
+
+  /* ---------- 九宫格的悬浮提示 ----------
+     跟着光标走，挂在舞台内（不是卡片内）—— 卡片只有 360×290、还带 overflow，
+     挂进去不是被裁就是遮住卦名。坐标按舞台缩放换算，clamp 在舞台内。 */
+  .gh-tip{
+    position:absolute;left:0;top:0;z-index:80;pointer-events:none;
+    padding:9px 13px;border-radius:4px;white-space:nowrap;
+    background:rgba(6,14,26,.97);border:1px solid rgba(56,189,248,.36);
+    box-shadow:0 12px 32px rgba(0,0,0,.62),inset 0 1px 0 rgba(120,200,245,.12);
+    opacity:0;transform:translateY(-4px);
+    transition:opacity .13s ease,transform .13s cubic-bezier(.16,1,.3,1)
+  }
+  .gh-tip.on{opacity:1;transform:none}
+  .gh-tip b{display:block;font-size:14px;font-weight:400;line-height:1.4;
+    color:#e6f6ff;letter-spacing:.02em}
+  .gh-tip i{display:block;font-style:normal;font-size:10px;line-height:1.5;
+    color:#7f9db9;letter-spacing:.03em;margin-top:4px}
+
+  /* ---------- footer ---------- */
+  .foot{display:flex;align-items:center;gap:12px;font-size:10px;color:#4a647d;letter-spacing:.03em;
+    position:relative;z-index:2;min-width:0;white-space:nowrap;overflow:hidden}
+  .foot .sp{flex:1}
+  .foot b{font-family:var(--num);color:#6d8ba6;font-weight:400}
+
+  /* ================= 视觉动线 =================
+     光源从顶栏下来 → 落在中宫（全盘最亮处）→ 沿九宫向外递减 → 右列判读收尾。
+     所以只加三样：中宫的呼吸环、选中格的取景框、四角压暗。 */
+  #stage::after{
+    content:"";position:absolute;inset:0;pointer-events:none;z-index:0;
+    background:radial-gradient(140% 100% at 50% 46%,transparent 46%,rgba(2,6,12,.34) 100%);
+  }
+  .board{position:relative}
+  .board::before{   /* 中宫底下的一团冷光：把视线钉在中心，再往外散 */
+    content:"";position:absolute;left:50%;top:50%;width:72%;aspect-ratio:1;
+    transform:translate(-50%,-50%);border-radius:50%;pointer-events:none;
+    background:radial-gradient(closest-side,rgba(56,189,248,.085),rgba(56,120,255,.035) 58%,transparent 78%);
+  }
+
+  /* 身份条的当前项往下漏光，提示「从这里选，看下面」 */
+  .role.on::after{box-shadow:0 4px 16px rgba(56,189,248,.45)}
+
+  /* 面板左侧阅读脊：四块编号面板靠这一列竖线串成一条读的顺序 */
+  .panel::after{
+    content:"";position:absolute;left:0;top:8px;bottom:8px;width:1px;
+    background:linear-gradient(180deg,rgba(56,189,248,.45),rgba(56,189,248,.06) 60%,transparent);
+    pointer-events:none
+  }
+
+  /* 选中格：四角取景框 + 内侧冷光，比一圈描边更像「瞄准」而不是「选中按钮」 */
+  .cell.is-sel{
+    border-color:rgba(56,189,248,.58);
+    background:linear-gradient(180deg,rgba(16,36,62,.96),rgba(7,15,28,.96));
+    box-shadow:0 0 0 1px rgba(56,189,248,.22) inset,0 0 26px rgba(56,189,248,.14)
+  }
+  .cell.is-sel.is-home{
+    box-shadow:inset 2px 0 0 rgba(245,165,36,.9),inset 0 0 0 1px rgba(56,189,248,.22),0 0 26px rgba(56,189,248,.14)
+  }
+  .cell.is-sel::after{
+    content:"";position:absolute;inset:6px;pointer-events:none;z-index:2;opacity:.85;
+    background:
+      linear-gradient(var(--cy),var(--cy)) 0 0/9px 1.5px no-repeat,
+      linear-gradient(var(--cy),var(--cy)) 0 0/1.5px 9px no-repeat,
+      linear-gradient(var(--cy),var(--cy)) 100% 0/9px 1.5px no-repeat,
+      linear-gradient(var(--cy),var(--cy)) 100% 0/1.5px 9px no-repeat,
+      linear-gradient(var(--cy),var(--cy)) 0 100%/9px 1.5px no-repeat,
+      linear-gradient(var(--cy),var(--cy)) 0 100%/1.5px 9px no-repeat,
+      linear-gradient(var(--cy),var(--cy)) 100% 100%/9px 1.5px no-repeat,
+      linear-gradient(var(--cy),var(--cy)) 100% 100%/1.5px 9px no-repeat;
+  }
+  .cell:hover{transform:translateY(-1px)}
+
+  /* 选中格扫描：扫描区严格等于四角取景框那一块（同为 inset:6px），光带越不出框。
+     只有一条带 —— 亮边做在渐变末端，不用 border-bottom + box-shadow：
+     那两样会让元素四边都发光，停下来时顶边那圈光留在框底，看着就是「第二条光带卡住」。 */
+  .cell .scan{position:absolute;inset:6px;overflow:hidden;pointer-events:none;z-index:2;opacity:0;transition:opacity .26s ease}
+  .cell.is-sel .scan{opacity:1}
+  .cell .scan::before{
+    content:"";position:absolute;left:0;right:0;top:0;height:26%;
+    background:linear-gradient(180deg,rgba(56,189,248,0),rgba(56,189,248,.06) 45%,rgba(150,224,255,.26));
+    border-bottom:1px solid rgba(206,244,255,.82);
+    transform:translateY(-130%)
+  }
+  .cell.is-sel .scan::before{animation:scanSweep 4.6s cubic-bezier(.42,0,.58,1) infinite}
+  .cell.is-sel .scan.off::before{animation:none;opacity:0}
+  @keyframes scanSweep{
+    0%{transform:translateY(-130%)}
+    62%{transform:translateY(430%)}      /* 430% 把亮边推到框底之外，停住时不露头 */
+    100%{transform:translateY(430%)}
+  }
+
+  /* 正配角标：给配偶宫一个弱一档的蓝，不要和「本位」的琥珀抢 */
+  .ct .home.pair{
+    color:#9fd2ee;background:rgba(56,189,248,.10);border-color:rgba(56,189,248,.32)
+  }
+
+  /* 中宫呼吸环 */
+  .cell.center::after{
+    content:"";position:absolute;inset:0;pointer-events:none;
+    background:radial-gradient(closest-side,rgba(56,189,248,.15),rgba(56,120,255,.05) 62%,transparent 78%);
+    animation:halo 7s ease-in-out infinite
+  }
+  @keyframes halo{0%,100%{opacity:.32}50%{opacity:.9}}
+
+  /* ================= 换场：身份 → 中心区一对一替换 ================= */
+  @keyframes swapOut{to{opacity:0;transform:translateY(-6px)}}
+  @keyframes swapIn{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+  .cell.sw-out .bars,.cell.sw-out .chex{animation:swapOut .14s cubic-bezier(.7,0,.84,0) both}
+  .cell.sw-in  .bars,.cell.sw-in  .chex{
+    animation:swapIn .44s cubic-bezier(.16,1,.3,1) both;
+    animation-delay:calc(var(--d,0) * 1ms)
+  }
+  /* 换场时 卦名 只轻轻呼吸一下 —— 它是「宫」的身份，不该跟着换 */
+  .cell.sw-out .gz{animation:gzBreath .3s ease-in-out both}
+  @keyframes gzBreath{50%{opacity:.55}}
+
+  #rip{
+    position:absolute;left:50%;top:50%;width:240px;height:240px;margin:-120px 0 0 -120px;
+    border-radius:50%;border:1px solid rgba(56,189,248,.5);
+    box-shadow:0 0 46px rgba(56,189,248,.22),inset 0 0 34px rgba(56,189,248,.16);
+    opacity:0;pointer-events:none;z-index:3
+  }
+  #rip.go{animation:rip .95s cubic-bezier(.16,1,.3,1) both}
+  @keyframes rip{
+    0%{opacity:.5;transform:scale(.3)}
+    55%{opacity:.22}
+    100%{opacity:0;transform:scale(2.15)}
+  }
+
+  /* 右列/左列内容随身份一起换，给一个同节奏的淡入，避免文字硬跳 */
+  @keyframes fadeUp{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  .fade{animation:fadeUp .42s cubic-bezier(.16,1,.3,1) both}
+
+  @media (prefers-reduced-motion: reduce){
+    .cell.sw-out .bars,.cell.sw-out .chex,.cell.sw-in .bars,.cell.sw-in .chex,
+    .cell.sw-out .gz,#rip.go,.fade{animation:none}
+    .cell.center::after{animation:none}
+    .cell .scan::before{animation:none;opacity:0}
+    #cmRot{transition:none}
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+
+  <header class="hd">
+    <div class="hd-l">
+      <span class="dot"></span>
+      <span>法源 <b>倪海厦《天纪 · 阳宅》</b></span>
+      <span class="chip">名位相等</span>
+      <span class="chip">上卦取人 · 下卦取位</span>
+    </div>
+    <div class="title-wrap">
+      <span class="tick l"></span>
+      <span class="ribbon"><span>阳宅测算</span></span>
+      <span class="tick r"></span>
+    </div>
+    <div class="hd-r">
+      <span class="chip">64 卦局</span>
+    </div>
+  </header>
+
+  <div class="roles" id="roles">
+    <button class="rlb" id="rlb">各安其位</button>
+    <div class="uses" id="uses"></div>
+  </div>
+
+  <main class="main">
+
+    <div class="col col-l">
+      <section class="panel">
+        <div class="ph"><h2><span class="idx">01</span>身份档案</h2><span class="meta" id="pf-meta">乾 · 金</span></div>
+        <div class="prof">
+          <div class="prof-gua" id="pf-gua">乾</div>
+          <div class="prof-main">
+            <b id="pf-role">父 · 丈夫</b>
+            <span id="pf-dir">本位 西北 · 洛书 6</span>
+            <div class="tags" id="pf-tags"></div>
+          </div>
+        </div>
+        <div class="kv" id="pf-kv"></div>
+      </section>
+
+      <section class="panel">
+        <div class="ph"><h2><span class="idx">02</span>推演规则</h2></div>
+        <div class="src">
+          <div class="rule"><b>人</b><span>上卦 —— 取居住者在家中的名分（父 / 母 / 三男三女）</span></div>
+          <div class="rule"><b>位</b><span>下卦 —— 取所住房间在后天八卦中的方位，以房屋中心点定九宫</span></div>
+          <q>「一个房子阳宅上面不要管它门朝哪里，我们看布局，看它九宫八卦布局，房子的中心点来说……你是爸爸住爸爸的位子，叫乾为天；太太住到先生位置，叫<em>地天泰</em>。」<br><span style="font-size:10px;color:#5b7a99;display:block;margin-top:6px">——《天纪》p04 · 00:28:57</span></q>
+          <p>上下相叠成一卦，八身份 × 八方 = <b style="color:#9fc0dc">六十四局</b>。名与位相合为「名位相等」，其家各安其位；错位则化出他卦，象随人生。吉凶按卦义判读，供推演参考。</p>
+        </div>
+      </section>
+    </div>
+
+    <section class="board">
+      <div class="grid9" id="grid9"></div>
+    </section>
+
+    <div class="col col-r">
+      <section class="panel">
+        <div class="ph"><h2><span class="idx">03</span>名位判读</h2><span class="meta" id="jd-meta">乾 上 · 乾 下</span></div>
+        <div class="jd-head">
+          <div>
+            <div class="jd-name" id="jd-name">乾为天</div>
+            <div class="jd-x" id="jd-x">刚健中正</div>
+          </div>
+          <div class="jd-bars" id="jd-bars"></div>
+        </div>
+        <div class="jd-rows" id="jd-rows"></div>
+      </section>
+
+      <section class="panel">
+        <div class="ph"><h2><span class="idx">04</span>应验 · 解卦</h2><span class="meta" id="col-meta">乾 上 · 坤 下</span></div>
+        <div class="rd" id="rd"></div>
+      </section>
+    </div>
+
+  </main>
+
+  <div class="gh-tip" id="ghTip"><b></b><i></i></div>
+
+  <div class="foot">
+    <span>后天八卦以房屋中心定九宫，不论大门朝向；本图北上南下；六亲取《说卦传》乾坤六子</span>
+    <span class="sp"></span>
+    <span>吉凶按卦义判读；用房断语按通行说法归纳 · 演示口径，不作居住决策依据</span>
+    <span class="chip" id="stamp">2026-12-10</span>
+  </div>
+
+</div>
+
+<script>
+/* ================= 数据 =================
+   八卦：五行 / 方位 / 洛书数 / 六亲 / 罗盘角度（0° = 正南，顺时针）
+   方位排布按后天八卦，南在上（罗盘指南） */
+const G = {
+  qian:{ n:'乾', xiang:'天', sym:'☰', lines:[1,1,1], wx:'金', dir:'西北', num:6, role:'父',  sub:'父 · 丈夫', short:'父',  zhu:'头 · 肺 · 事业', ang:315 },
+  dui: { n:'兑', xiang:'泽', sym:'☱', lines:[1,1,0], wx:'金', dir:'西',   num:7, role:'少女',sub:'少女 · 三女', short:'少女',zhu:'口 · 肺 · 悦乐', ang:270 },
+  li:  { n:'离', xiang:'火', sym:'☲', lines:[1,0,1], wx:'火', dir:'南',   num:9, role:'中女',sub:'中女 · 二女', short:'中女',zhu:'目 · 心 · 文书', ang:180 },
+  zhen:{ n:'震', xiang:'雷', sym:'☳', lines:[1,0,0], wx:'木', dir:'东',   num:3, role:'长男',sub:'长男 · 长子', short:'长男',zhu:'足 · 肝 · 动起', ang:90 },
+  xun: { n:'巽', xiang:'风', sym:'☴', lines:[0,1,1], wx:'木', dir:'东南', num:4, role:'长女',sub:'长女',       short:'长女',zhu:'股 · 胆 · 文昌', ang:135 },
+  kan: { n:'坎', xiang:'水', sym:'☵', lines:[0,1,0], wx:'水', dir:'北',   num:1, role:'中男',sub:'中男 · 二子', short:'中男',zhu:'耳 · 肾 · 智谋', ang:0 },
+  gen: { n:'艮', xiang:'山', sym:'☶', lines:[0,0,1], wx:'土', dir:'东北', num:8, role:'少男',sub:'少男 · 三子', short:'少男',zhu:'手 · 脾 · 止守', ang:45 },
+  kun: { n:'坤', xiang:'地', sym:'☷', lines:[0,0,0], wx:'土', dir:'西南', num:2, role:'母',  sub:'母 · 妻子',   short:'母',  zhu:'腹 · 脾胃 · 承载', ang:225 }
+};
+const WXC = { 金:'var(--wx-jin)', 木:'var(--wx-mu)', 水:'var(--wx-shui)', 火:'var(--wx-huo)', 土:'var(--wx-tu)' };
+
+/* 九宫排布：北在上 —— 乾坎艮 / 兑中震 / 坤离巽 */
+const GRID = ['qian','kan','gen','dui',null,'zhen','kun','li','xun'];
+
+/* 身份条顺序：父 母 长男 中男 少男 长女 中女 少女（乾坤六子） */
+const ROLES = ['qian','kun','zhen','kan','gen','xun','li','dui'];
+
+/* 六十四卦：上卦 = 人，下卦 = 位。每格 [卦名, 卦义, 吉|平|凶] */
+const HEX = {
+  qian:{ qian:['乾为天','刚健中正','吉','刚健自主，事权在握'], dui:['天泽履','履险如夷','平','履险知惧，谨行则安'],
+         li:['天火同人','与人同心','吉','得众之助，宜与人共'], zhen:['天雷无妄','无妄之灾','平','不宜妄动，动则招咎'],
+         xun:['天风姤','不期而遇','平','外缘忽至，来去无常'], kan:['天水讼','争讼不和','凶','口舌争讼，与人不睦'],
+         gen:['天山遁','退避自守','平','宜退不宜进，志不得伸'], kun:['天地否','闭塞不通','凶','上下不交，闭塞难通'] },
+  dui:{  qian:['泽天夬','决而能断','平','决断太急，易伤和气'], dui:['兑为泽','和悦相说','吉','言语和悦，人缘自广'],
+         li:['泽火革','革故鼎新','平','变故在前，宜改不宜守'], zhen:['泽雷随','随顺得宜','吉','随顺得宜，因人成事'],
+         xun:['泽风大过','负荷过重','凶','负荷过重，力有不及'], kan:['泽水困','困穷受制','凶','困于所限，求伸不得'],
+         gen:['泽山咸','感应相与','吉','感应相通，情投意合'], kun:['泽地萃','聚萃成群','吉','人财聚集，宜聚不宜散'] },
+  li:{   qian:['火天大有','丰有光明','吉','光明丰有，声势正盛'], dui:['火泽睽','乖离相背','凶','意见相左，家内不和'],
+         li:['离为火','明丽外扬','吉','明而外扬，事多虚火'], zhen:['火雷噬嗑','刑克啮合','平','刑克相啮，多有阻梗'],
+         xun:['火风鼎','鼎新致养','吉','鼎新致养，宜有所立'], kan:['火水未济','事犹未成','平','事犹未成，功在晚成'],
+         gen:['火山旅','羁旅在外','平','居无定所，心不安处'], kun:['火地晋','晋升向上','吉','晋升向上，日渐光明'] },
+  zhen:{ qian:['雷天大壮','过刚壮盛','平','过刚易折，盛极须收'], dui:['雷泽归妹','婚配失序','凶','婚配失序，情多波折'],
+         li:['雷火丰','丰盛极盛','吉','丰盛之极，宜防骤衰'], zhen:['震为雷','震动奋起','平','动而不止，事多惊扰'],
+         xun:['雷风恒','恒久不易','吉','恒久不易，守成则吉'], kan:['雷水解','解厄舒缓','吉','解厄舒缓，困中有转'],
+         gen:['雷山小过','小有过越','平','小有过越，不宜大事'], kun:['雷地豫','和乐安逸','吉','持家理财，婚期反迟'] },
+  xun:{  qian:['风天小畜','小有蓄积','平','小有积蓄，未足大用'], dui:['风泽中孚','诚信相孚','吉','诚信相孚，可托以事'],
+         li:['风火家人','家道正位','吉','家道有序，内外各安'], zhen:['风雷益','增益上行','吉','增益上行，宜进而得'],
+         xun:['巽为风','顺入无违','平','顺入无违，随人俯仰'], kan:['风水涣','涣散难聚','凶','人心涣散，聚而不固'],
+         gen:['风山渐','渐进有序','吉','渐进有序，缓而成事'], kun:['风地观','观望瞻仰','平','观望瞻仰，身在其外'] },
+  kan:{  qian:['水天需','待时而动','平','待时而动，急则失利'], dui:['水泽节','节制有度','吉','节制有度，守分则安'],
+         li:['水火既济','事已成就','吉','事已成就，守成勿骄'], zhen:['水雷屯','初生艰难','凶','初生艰难，宜缓图之'],
+         xun:['水风井','井养不穷','平','井养不穷，安分有益'], kan:['坎为水','险陷重重','凶','险陷重重，行多阻滞'],
+         gen:['水山蹇','险阻难行','凶','险阻难行，进退皆难'], kun:['水地比','亲比相辅','吉','亲比相辅，得人则安'] },
+  gen:{  qian:['山天大畜','大有蓄积','吉','大有蓄积，厚积待发'], dui:['山泽损','损下益上','平','损下益上，有失方得'],
+         li:['山火贲','文饰其外','平','文饰其外，中不足恃'], zhen:['山雷颐','颐养自求','吉','颐养自求，慎言语饮食'],
+         xun:['山风蛊','积弊待治','凶','积弊待治，不治则坏'], kan:['山水蒙','蒙昧未开','平','蒙昧未开，宜求教于人'],
+         gen:['艮为山','止而不进','平','止而不进，守静无咎'], kun:['山地剥','剥落衰败','凶','剥落衰败，宜守不宜动'] },
+  kun:{  qian:['地天泰','通泰交合','吉','上下相交，通泰顺遂'], dui:['地泽临','临下以宽','吉','临下以宽，事可从容'],
+         li:['地火明夷','晦暗受伤','凶','晦暗受伤，宜藏其锋'], zhen:['地雷复','复归其道','吉','复归其道，去而还来'],
+         xun:['地风升','积渐上升','吉','积渐升上，位望渐通'], kan:['地水师','用众以争','平','用众以争，事出非常'],
+         gen:['地山谦','谦退受益','吉','谦退受益，卑不可逾'], kun:['坤为地','厚德载物','吉','厚德载物，事事亲任'] }
+};
+
+/* 正配：乾坤 / 震巽 / 坎离 / 艮兑 —— 位虽不符，阴阳相配 */
+const PAIR = { qian:'kun', kun:'qian', zhen:'xun', xun:'zhen', kan:'li', li:'kan', gen:'dui', dui:'gen' };
+const TONE = { 吉:{cls:'t-ji', lb:'吉'}, 平:{cls:'t-ping', lb:'平'}, 凶:{cls:'t-xiong', lb:'凶'} };
+
+/* 六亲序位：乾父坤母为尊位，震坎艮为三男（长中少），巽离兑为三女 */
+const RANK  = { zhen:1, kan:2, gen:3, xun:1, li:2, dui:3 };
+const MALE  = { zhen:1, kan:1, gen:1 };
+const FEMALE= { xun:1, li:1, dui:1 };
+const ELDER = { qian:1, kun:1 };
+
+/* 名位关系：这一句是「后果」的骨架 —— 谁占了谁的位，先把这个说破 */
+function relText(me, p){
+  /* me/p 是「人」与「位」的键；viewAll 时两者相同，自然走「名与位合」 */
+  if (me === p) return '名与位合，气顺而事成，不必外借他宫之力。';
+  if (PAIR[me] === p) return `此为其配偶之宫 —— 占之则对方失位，主从易位，久则一方声音渐小。`;
+  if (ELDER[me] && !ELDER[p]) return '父母居于子女之宫 —— 尊位占卑位，子息受压、志不得伸。';
+  if (!ELDER[me] && ELDER[p]) return '子女居于父母之宫 —— 晚辈据尊位，权重而早熟，长辈渐失其柄。';
+  if (MALE[me] && FEMALE[p]) return '男居女位 —— 阴阳倒置，性渐柔顺，事多牵于内闱。';
+  if (FEMALE[me] && MALE[p]) return '女居男位 —— 刚气过盛，事必自任，内外皆劳。';
+  if (RANK[me] && RANK[p]) {
+    return RANK[me] < RANK[p]
+      ? '兄姊居弟妹位 —— 事事代劳，幼者渐失其志。'
+      : '弟妹居兄姊位 —— 僭越争先，长者受其制。';
+  }
+  return '';
+}
+
+/* 解卦：倪氏一路都是「归位」二字 —— 位对了，象自然不验 */
+/* 用途一旦不是卧室，判法就换一条线 ——
+   倪氏讲阳宅有两条：①名位（谁睡在哪个宫，只有床位成立）；②压宫（灶、厕压在哪个宫，损该宫本主）。
+   所以「长男 + 厨房」不是「长男住厨房」，而是「正东震位本属长男，如今被灶压着」。 */
+function jieUse(me, u){
+  const P = G[me];
+  if (u.k === 'kitchen') return `移灶为解 —— 灶不宜压${dirFull(P.dir)}·${P.n}位（${P.sub}之宫）：移往他宫，或此宫不作炊。一时移不得，至少不在此宫起火；灶位传统以主炊之人（主母）论，压宫则本主与主炊者同受其累。`;
+  if (u.k === 'bath') return `不宜久留 —— 门常闭、气常清；能改作储物则不损气。此宫既作秽所，${P.sub}不宜久处其间。`;
+  if (u.k === 'living') return `不必解 —— 不宿不炊，气散而应浅；此宫仍属${P.sub}，只是不作卧处。`;
+  return `不必解 —— 文昌所聚，宜静；此宫仍属${P.sub}，读书进学皆宜，不主家运。`;
+}
+
+function jieText(me, p){
+  const P = G[me], Q = G[p];
+  if (me === p) return `不必解。名位相符，久居益深；此宫宜由本人长住，勿轻让与他人。`;
+  let t = `归位为解 —— 令${P.sub}回${P.dir}·${P.n}位，此宫还于${Q.sub}。`;
+  if (PAIR[me] === p) t += '夫妻宁可分床异室，不可使一方久占对方之宫。';
+  t += `腾不出则改作书房客房，不设床不久宿；${Q.sub}归位即安。`;
+  return t;
+}
+
+/* ================= 状态 ================= */
+let curRole = 'qian';   // 当前身份
+let curSel  = 'qian';   // 当前判读的宫位
+
+const $ = id => document.getElementById(id);
+
+/* 重播一次淡入：同一个元素连续换内容时，动画要重新触发 */
+function reanim(el){ if (!el) return; el.classList.remove('fade'); void el.offsetWidth; el.classList.add('fade'); }
+
+function barsHTML(lines, cls){
+  const rev = lines.slice().reverse();
+  return rev.map(v => v
+    ? `<i class="${cls||''}"></i>`
+    : `<i class="n ${cls||''}"><s></s><s></s></i>`).join('');
+}
+function hexLines(person, palace){
+  return G[palace].lines.concat(G[person].lines);   // 下卦 = 位（先 3 爻），上卦 = 人
+}
+
+/* ================= 用房 =================
+   同一个方位、同一个人，用作卧室与用作厨房，应验轻重完全不同 ——
+   卧室久卧，气最亲；厨房主灶，多应主母；厕所属污秽下泄，压宫即损气。
+   断语按通行说法归纳，不是《天纪》逐句原文，页脚已注明。 */
+const USES = [
+  { k:'kitchen', n:'厨房', ying:'灶主食禄，压宫则本主多劳' },
+  { k:'bath',    n:'卫生间', ying:'污秽下泄，压宫损气' },
+  { k:'living',  n:'客厅', ying:'不宿之气，应验较浅' },
+  { k:'study',   n:'书房', ying:'文昌之府，利读书人' }
+];
+/* 卧室是这一套的主场景（倪氏讲的就是床位名位），所以它不做按钮：
+   四个按钮全暗 = 卧室。选中哪个，就是「这一宫不作卧室、改作它用」。 */
+const BED = { k:'bed', n:'卧室', ying:'久卧气亲，应验最重' };
+let curUse = null;
+/* 进入用房之前的那个人物态：取消用房时把人请回九宫，不把用户的视线原地丢掉 */
+let useBack = null;
+const useOf = () => USES.find(u => u.k === curUse) || BED;
+
+/* viewAll：八宫各由本主居之 —— 每格上卦＝下卦（乾为天、坤为地、震为雷…）。
+   这是这一盘的基准态；点任意身份则退出，回到「一人住遍八宫」。 */
+let viewAll = false;
+
+function renderUseBar(){
+  const box = $('uses');
+  if (!box.querySelector('.use')){
+    box.insertAdjacentHTML('beforeend', USES.map(u => `
+      <button class="use" data-use="${u.k}">${u.n}
+        <span class="tip">
+          <b>假如这里作${u.n}</b>
+          <i>${u.ying} · 再点一次回到卧室</i>
+        </span>
+      </button>`).join(''));
+    box.addEventListener('click', e => {
+      const b = e.target.closest('.use');
+      if (b) setUse(b.dataset.use);
+    });
+  }
+  box.querySelectorAll('.use')
+     .forEach(b => b.classList.toggle('on', b.dataset.use === curUse));
+}
+
+/* 用房走的是「压宫」，不论名位 —— 所以一选房，人物条整排熄灭、八宫回到各安其位：
+   被压的那个宫，受累的一定是它的本主，与你刚才选了谁无关。
+   否则「长男 + 厨房」会同时亮着，读起来像是长男在厨房里被压，判定口径就混了。 */
+function setUse(k){
+  const same = (curUse === k);
+  curUse = same ? null : k;               /* 再点一次取消，回到卧室 */
+
+  if (!same){
+    if (!viewAll){ useBack = { role:curRole }; setAllHome(true); }
+    else { renderUseBar(); renderProfile(); renderJudge(); renderReading(); aimCompass(false); }
+  } else {
+    restorePerson(true);                  /* 取消用房 = 回卧室，把刚才那位主人请回来 */
+  }
+  syncTip();
+}
+
+/* 取消用房后还原人物九宫。curSel 保持用户当前看的那一格，不去抢视线 */
+function restorePerson(animate){
+  const b = useBack; useBack = null;
+  if (!b || !viewAll){ renderUseBar(); renderProfile(); renderJudge(); renderReading(); aimCompass(false); return; }
+  viewAll = false; curRole = b.role;
+  renderUseBar(); renderRoles(); renderProfile(); renderJudge(); renderReading();
+  repaint(animate, b.role);
+}
+
+/* 身份说明：倪氏阳宅按「名分」定人 —— 为人父母者已婚，为人子女者未婚并计排行。
+   悬浮时把这层说破，免得把「长男」当成「长子」这类排行与婚姻状态的混合概念。 */
+const ROLEINFO = {
+  qian:{ id:'已婚 男', note:'为人之父 · 一家之主' },
+  kun: { id:'已婚 女', note:'为人之母 · 主内' },
+  zhen:{ id:'未婚 男 · 排行第一', note:'长子' },
+  kan: { id:'未婚 男 · 排行第二', note:'次子' },
+  gen: { id:'未婚 男 · 排行第三', note:'三子' },
+  xun: { id:'未婚 女 · 排行第一', note:'长女' },
+  li:  { id:'未婚 女 · 排行第二', note:'次女' },
+  dui: { id:'未婚 女 · 排行第三', note:'三女' }
+};
+
+/* ================= 身份条 =================
+   每个身份本身就是一枚按钮：点下去 = 直接落到它的本位，
+   此时上卦（人）与下卦（位）同卦 —— 名位相等，乾上乾下 / 坤上坤下。
+   按钮右侧的「乾上乾下」就是这个动作的预告，不是装饰。
+   分组按长幼：尊位（父母）｜三男（长·中·少）｜三女（长·中·少）。 */
+function renderRoles(){
+  const box = $('roles');
+  if (!box.querySelector('.role')){
+    box.insertAdjacentHTML('beforeend', ROLES.map(k => {
+      const g = G[k], info = ROLEINFO[k];
+      return `<button class="role" data-role="${k}">
+        <span class="rn">${g.short}</span>
+        <span class="rs">${g.n}</span>
+        <span class="tip">
+          <b>这是你的身份：${info.id}</b>
+          <i>${info.note} · 本位${g.dir}${g.n}宫 · 上卦下卦同为${g.n}</i>
+        </span>
+      </button>`;
+    }).join(''));
+    box.querySelectorAll('.role').forEach(b => {
+      b.addEventListener('click', () => {
+        const k = b.dataset.role;
+        if (curRole !== k || viewAll) setIdentity(k, true);  /* 换人或从基准态回来 */
+        else goHome(k);                                     /* 同一人 → 把视线拉回本位 */
+      });
+    });
+  }
+  box.querySelectorAll('.role')
+     .forEach(b => b.classList.toggle('on', !viewAll && b.dataset.role === curRole));
+  box.appendChild($('uses'));      /* 用房组钉在行尾，不随身份键插入顺序漂移 */
+  const lb = $('rlb');
+  if (lb) lb.classList.toggle('on', viewAll);
+  if (lb){
+    if (!lb.querySelector('.tip')){
+      lb.insertAdjacentHTML('beforeend',
+        `<span class="tip"><b>各安其位：八宫各由本主居之</b>
+         <i>每格上卦＝下卦 —— 乾为天、坤为地、震为雷、巽为风…</i></span>`);
+    }
+    lb.onclick = () => { if (!viewAll) setAllHome(true); else pulseAllHome(); };
+  }
+}
+
+/* 点身份 = 点它的本位。人没换，只是从别宫回到「上下同卦」这一格 */
+function goHome(k){
+  if (viewAll){ setIdentity(k, true); return; }
+  if (curSel === k){ pulseRole(k); return; }
+  curSel = k;
+  document.querySelectorAll('#grid9 .cell[data-pal]')
+    .forEach(c => {
+      const sel = c.dataset.pal === k;
+      c.classList.toggle('is-sel', sel);
+      if (sel) replayScan(c);
+    });
+  renderJudge(); renderReading(); aimCompass(false); pulseRole(k); syncTip();
+}
+
+function pulseRole(k){
+  const el = document.querySelector(`.role[data-role="${k}"]`);
+  [$('rlb'), el].forEach(n => {
+    if (!n) return;
+    n.classList.remove('pulse'); void n.offsetWidth; n.classList.add('pulse');
+  });
+}
+
+/* ================= 九宫格 ================= */
+/* 大字框里统一两个字：四正补「正」，四隅原本就是两字。
+   为什么大字放方位不放卦名 —— 旁边那六爻画的是「化卦」（上卦人 + 下卦位合并），
+   若配上宫名，读起来就成了「乾卦的爻」，与底下的雷天大壮对不上。 */
+const ORTH = { '东':'正东', '南':'正南', '西':'正西', '北':'正北' };
+function dirFull(d){ return ORTH[d] || d; }
+
+/* 换场波延时：中宫 0 → 边心 1 → 四角 2，每级 55ms。
+   九宫格是「北在上」，所以扣掉中宫后，边心是 坎/兑/震/离，四角是 乾/艮/坤/巽。 */
+const RINGD = { kan:1, dui:1, zhen:1, li:1, qian:2, gen:2, kun:2, xun:2 };
+
+/* 单元格外壳只建一次：方位、卦名、六亲、所主都是「宫」的属性，切身份不会变；
+   会变的只有 六爻 + 化卦 + 角标 —— 换场因此是逐格一对一替换，不是整块重绘 */
+function cellShell(k, i){
+  const p = G[k];
+  return `
+  <button class="cell" data-pal="${k}" data-i="${i}"
+          style="--wx:${WXC[p.wx]};--i:${i};--d:${RINGD[k] * 55}">
+    <div class="ct"></div>
+    <div class="cm">
+      <span class="gz">${dirFull(p.dir)}</span>
+      <div class="bars"></div>
+      <div class="cmeta">
+        <span class="crole">${p.sub}<em>${p.wx}行</em></span>
+        <span class="czhu">主 ${p.zhu}</span>
+      </div>
+    </div>
+    <div class="chex"></div>
+    <i class="scan" aria-hidden="true"></i>
+  </button>`;
+}
+
+/* 选中格扫描：每次换到这一格、或这一格内容被重判，都从框顶重扫一遍。
+   CSS 动画挂在 ::before 上，用 off 类断一帧再摘掉，等于强制重播。 */
+function replayScan(el){
+  const s = el && el.querySelector('.scan');
+  if (!s) return;
+  s.classList.add('off'); void s.offsetWidth; s.classList.remove('off');
+}
+
+/* 逐格换内容：只动 角标 / 六爻 / 化卦，外加 is-home、is-sel */
+function paintCell(el, k){
+  const p = G[k];
+  const who = viewAll ? k : curRole;          /* 各安其位时，本宫由本主居之 */
+  const [nm, meaning, tone] = HEX[who][k];
+  const isHome = k === who;
+  const inPair = PAIR[who] === k;
+  const t = isHome ? { cls:'t-home', lb:'本位' } : TONE[tone];
+
+  el.classList.toggle('is-home', isHome);
+  el.classList.toggle('is-sel', k === curSel);
+
+  el.querySelector('.ct').innerHTML = `
+    <span class="dir">${p.n}${p.xiang}</span>
+    <span class="num">洛书 ${p.num}</span>
+    ${isHome ? '<span class="home">本位</span>'
+             : (inPair ? '<span class="home pair">正配</span>' : '')}`;
+
+  el.querySelector('.bars').innerHTML = barsHTML(hexLines(who, k));
+  el.querySelector('.chex').innerHTML =
+    `<b>${nm}</b><i>${meaning}</i><em class="${t.cls}">${t.lb}</em>`;
+  if (k === curSel) replayScan(el);          /* 换身份/换用房后重判这一宫，也重扫一次 */
+}
+
+function buildGrid(){
+  let html = '', i = 0;
+  GRID.forEach(k => {
+    if (k === null) { html += centerHTML(); return; }
+    html += cellShell(k, i++);
+  });
+  $('grid9').innerHTML = html;
+  document.querySelectorAll('#grid9 .cell[data-pal]').forEach(el => {
+    el.addEventListener('click', () => selectPalace(el.dataset.pal));
+    bindCellTip(el);
+  });
+  buildCompass();
+}
+
+/* ================= 九宫格悬浮提示 =================
+   光标停在哪一格，就报这一格的方位与卦，并直接说明下一步：点它选卧室。
+   四正（东南西北）补「正」字，四隅保持双字，和罗盘上的读法一致。 */
+/* 悬浮文案只在一处算，换身份/换用房/取消用房都回来调它一次 ——
+   否则光标已经停在格子上时，文字会停在上一套口径。 */
+function tipTextOf(k){
+  const g = G[k], dir = ORTH[g.dir] || g.dir;
+  const b = curUse
+    ? `当前为${dir}宫 · ${g.n} · 作${useOf().n}`
+    : (viewAll ? `当前为${dir}宫 · ${g.n} · 本主各安其位`
+               : `当前为${dir}宫 · ${g.n} · 作卧室`);
+  const sel = k === curSel;
+  const i = sel
+    ? (curUse ? `已选作${useOf().n}方位 · 换一格可改选`
+              : '已选作卧室方位 · 换一格可改选')
+    : (curUse ? `点击，看这一宫作${useOf().n}的应验`
+              : '点击，选择你的卧室方位');
+  return { b, i };
+}
+
+function syncTip(){
+  const tip = $('ghTip');
+  if (!tip || !tip.classList.contains('on') || !tip.dataset.pal) return;
+  const t = tipTextOf(tip.dataset.pal);
+  tip.querySelector('b').textContent = t.b;
+  tip.querySelector('i').textContent = t.i;
+}
+
+function bindCellTip(el){
+  el.addEventListener('pointerenter', () => {
+    const tip = $('ghTip');
+    tip.dataset.pal = el.dataset.pal;
+    const t = tipTextOf(el.dataset.pal);
+    tip.querySelector('b').textContent = t.b;
+    tip.querySelector('i').textContent = t.i;
+    tip.classList.add('on');
+  });
+  el.addEventListener('pointermove', ev => {
+    const tip = $('ghTip'), st = $('stage');
+    if (!tip.classList.contains('on')) return;
+    const r = st.getBoundingClientRect();
+    const k = r.width / 1920;                     /* 舞台等比缩放系数 */
+    const px = (ev.clientX - r.left) / k;
+    const py = (ev.clientY - r.top) / k;
+    const tw = tip.offsetWidth, th = tip.offsetHeight;
+    let x = px + 18, y = py + 20;
+    if (x + tw > 1900) x = px - tw - 18;           /* 右侧放不下就翻到左边 */
+    if (y + th > 1064) y = py - th - 20;           /* 下方放不下就翻到上边 */
+    tip.style.left = Math.max(16, x).toFixed(1) + 'px';
+    tip.style.top = Math.max(58, y).toFixed(1) + 'px';
+  });
+  el.addEventListener('pointerleave', () => $('ghTip').classList.remove('on'));
+}
+
+function paintAll(){
+  document.querySelectorAll('#grid9 .cell[data-pal]')
+    .forEach(el => paintCell(el, el.dataset.pal));
+}
+
+/* 选中宫位：只更新高亮、右列判读，不重建九宫格 */
+function selectPalace(k){
+  if (k === curSel) return;
+  curSel = k;
+  document.querySelectorAll('#grid9 .cell[data-pal]')
+    .forEach(el => {
+      const sel = el.dataset.pal === k;
+      el.classList.toggle('is-sel', sel);
+      if (sel) replayScan(el);               /* 换一格就重扫，别让新格顶着旧进度 */
+    });
+  renderProfile(); renderJudge(); renderReading(); aimCompass(false); syncTip();
+}
+
+/* ================= 换场：身份 → 中心区一对一替换 =================
+   旧内容 140ms 退场（ease-in）→ 逐格换内容 → 新内容按离中宫的远近依次进场
+   （ease-out-expo，0/55/110ms 三档）。同时中宫打一圈涟漪、指针整转一圈落到新本位。 */
+function ripple(){
+  const board = document.querySelector('.board');
+  if (!board) return;
+  let r = document.getElementById('rip');
+  if (!r) { r = document.createElement('div'); r.id = 'rip'; board.appendChild(r); }
+  r.classList.remove('go'); void r.offsetWidth; r.classList.add('go');
+}
+
+function setIdentity(k, animate){
+  viewAll = false;
+  curRole = k; curSel = k;
+  curUse = null; useBack = null;    /* 点人＝看「人住何宫」，用房自动退掉，回到卧室 */
+  renderUseBar();
+  renderRoles(); renderProfile(); renderJudge(); renderReading();
+  repaint(animate, k);
+  syncTip();
+}
+
+/* 各安其位：八宫各自的主人回自己的宫，八格全成「上下同卦」的基准卦 */
+function setAllHome(animate){
+  viewAll = true;
+  curSel = curRole;                    /* 判读仍落在你先前选的那一宫 */
+  renderUseBar();
+  renderRoles(); renderProfile(); renderJudge(); renderReading();
+  repaint(animate, null);
+  syncTip();
+}
+
+function repaint(animate, pulseKey){
+  const cells = document.querySelectorAll('#grid9 .cell[data-pal]');
+  if (!animate){
+    paintAll(); aimCompass(false);
+    renderRoles();
+    return;
+  }
+  cells.forEach(c => c.classList.add('sw-out'));
+  ripple();
+  setTimeout(() => {
+    cells.forEach(c => {
+      c.classList.remove('sw-out');
+      paintCell(c, c.dataset.pal);
+      c.classList.add('sw-in');
+    });
+    aimCompass(true);
+    pulseKey ? pulseRole(pulseKey) : pulseAllHome();
+    setTimeout(() => cells.forEach(c => c.classList.remove('sw-in')), 760);
+  }, 150);
+}
+
+function pulseAllHome(){
+  const lb = $('rlb');
+  if (!lb) return;
+  lb.classList.remove('pulse'); void lb.offsetWidth; lb.classList.add('pulse');
+}
+
+function centerHTML(){
+  return `
+  <div class="cell center">
+    <div class="cmh">中 宫</div>
+    <div class="cmwrap">
+      <div class="cm-labels" id="cmLabels"></div>
+      <svg viewBox="-100 -100 200 200" id="compass">
+        <circle class="cm-ring" r="98"/>
+        <circle class="cm-ring2" r="86"/>
+        <g id="cmTicks"></g>
+        <circle class="cm-inner" r="58"/>
+        <g class="cm-taiji" aria-hidden="true">
+          <circle r="49" fill="rgba(10,22,40,.9)"/>
+          <path d="M0,-49 A49,49 0 0 1 0,49 A24.5,24.5 0 0 1 0,0 A24.5,24.5 0 0 0 0,-49 Z" fill="rgba(150,205,240,.10)"/>
+          <circle cy="-24.5" r="6.4" fill="rgba(150,205,240,.22)"/>
+          <circle cy="24.5" r="6.4" fill="rgba(8,18,32,.9)"/>
+          <circle r="48.6" fill="none" stroke="rgba(56,189,248,.18)" stroke-width=".7"/>
+        </g>
+        <g id="cmRot">
+          <path class="cm-wedge" id="cmWedge"/>
+          <path class="nd-s" d="M0,-50 L7,0 L-7,0 Z"/>
+          <path class="nd-n" d="M0,50 L7,0 L-7,0 Z"/>
+        </g>
+        <circle class="cm-hub" r="4.6"/>
+      </svg>
+    </div>
+    <div class="cmf">太极 · 洛书 <b>5</b> · <b>土</b></div>
+  </div>`;
+}
+
+/* 罗盘：刻度 + 八宫标签 */
+/* 八宫标签：正北在上，顺时针 —— 坎 艮 震 巽 离 坤 兑 乾 */
+const RING = [['kan',0],['gen',45],['zhen',90],['xun',135],['li',180],['kun',225],['dui',270],['qian',315]];
+
+function buildCompass(){
+  const ticks = $('cmTicks');
+  if (!ticks) return;
+  let th = '';
+  for (let a = 0; a < 360; a += 15){
+    const rad = (a - 90) * Math.PI / 180;
+    const major = a % 45 === 0;
+    const r1 = major ? 78 : 82, r2 = 90;
+    th += `<line class="cm-tk${major ? ' mj' : ''}"
+      x1="${(r1*Math.cos(rad)).toFixed(2)}" y1="${(r1*Math.sin(rad)).toFixed(2)}"
+      x2="${(r2*Math.cos(rad)).toFixed(2)}" y2="${(r2*Math.sin(rad)).toFixed(2)}"/>`;
+  }
+  ticks.innerHTML = th;
+
+  const box = $('cmLabels');
+  if (box){
+    box.innerHTML = RING.map(([k]) => `<span class="cm-lab" data-g="${k}">${G[k].n}</span>`).join('');
+    placeCmLabels();
+  }
+
+  // 扇形高亮：±22.5°，再整体旋转到目标方位
+  const p2 = (r, a) => [ (r*Math.sin(a*Math.PI/180)).toFixed(2), (-r*Math.cos(a*Math.PI/180)).toFixed(2) ];
+  const [x1,y1] = p2(92, -22.5), [x2,y2] = p2(92, 22.5), [x3,y3] = p2(62, 22.5), [x4,y4] = p2(62, -22.5);
+  $('cmWedge').setAttribute('d', `M${x1},${y1} A92,92 0 0 1 ${x2},${y2} L${x3},${y3} A62,62 0 0 0 ${x4},${y4} Z`);
+}
+
+/* 标签用绝对定位吃掉罗盘外圈的角度：半径按 SVG 实际渲染宽度算，
+   不用百分比，免得容器是长方形时被拉成椭圆 */
+function placeCmLabels(){
+  const svg = document.querySelector('#compass'), box = $('cmLabels');
+  if (!svg || !box) return;
+  const W = box.clientWidth, H = box.clientHeight;
+  /* svg 是 100%×100% 铺满容器的长方形，viewBox 靠 preserveAspectRatio 居中留白，
+     所以有效直径是 min(宽,高)，不是宽度 —— 用宽度会把标签推到盘外 */
+  const D = Math.min(svg.clientWidth, svg.clientHeight);
+  const R = D * 0.35;                               // 对应 viewBox 里 r=70 / 100
+  [].forEach.call(box.children, (el, i) => {
+    const a = RING[i][1] * Math.PI / 180;
+    el.style.left = (W / 2 + R * Math.sin(a)).toFixed(1) + 'px';
+    el.style.top  = (H / 2 - R * Math.cos(a)).toFixed(1) + 'px';
+  });
+}
+
+let cmAng = 0, cmRaf = 0;
+function aimCompass(spin){
+  const rot = $('cmRot'); if (!rot) return;
+  const labels = $('cmLabels');
+  if (labels){
+    labels.querySelectorAll('.cm-lab').forEach(t => t.classList.remove('on'));
+    const el = labels.querySelector(`.cm-lab[data-g="${curSel}"]`);
+    if (el) el.classList.add('on');
+  }
+  /* 走最短弧：目标角与当前角差值压到 ±180 内，不会为了 315° 一路倒转 315 度 */
+  let from = cmAng, to = G[curSel].ang;
+  while (to - from > 180) to -= 360;
+  while (from - to > 180) to += 360;
+  /* 换场时多转一整圈：指针先绕盘一周再落到新本位，动作本身就是「换人」的说明 */
+  if (spin) to += 360;
+  const dur = spin ? 900 : 620;
+  const t0 = performance.now();
+  cancelAnimationFrame(cmRaf);
+  (function step(t){
+    const k = Math.min(1, (t - t0) / dur);
+    const e = 1 - Math.pow(1 - k, 3);
+    rot.setAttribute('transform', `rotate(${(from + (to - from) * e).toFixed(2)})`);
+    if (k < 1) cmRaf = requestAnimationFrame(step); else cmAng = to;
+  })(performance.now());
+}
+
+/* ================= 身份档案 ================= */
+function renderProfile(){
+  /* 各安其位时没有「一个人住遍八宫」，档案跟着当前判读那一宫的本主走，
+     免得左栏写着乾、中间八格全是各自的卦，两处打架 */
+  const key = viewAll ? curSel : curRole;
+  const me = G[key];
+  const homeHex = HEX[key][key];
+  $('pf-gua').textContent = me.n;
+  $('pf-gua').style.color = WXC[me.wx];
+  $('pf-role').textContent = me.sub;
+  $('pf-dir').textContent = `本位 ${me.dir} · 洛书 ${me.num}`;
+  $('pf-meta').textContent = viewAll
+    ? `本宫本主 · 八宫各安其位${curUse ? ' · 作' + useOf().n : ''}`
+    : `${me.n} · ${me.wx}`;
+  $('pf-tags').innerHTML = `
+    <span class="tag">${me.wx}行</span>
+    <span class="tag">${me.num} 数</span>
+    <span class="tag">${homeHex[0]}</span>`;
+  reanim($('pf-kv'));
+  $('pf-kv').innerHTML = `
+    <div class="row"><em>卦象</em><b>${me.sym} ${me.n} · 五行 ${me.wx}</b></div>
+    <div class="row"><em>本位</em><b>${me.dir}宫 <span class="mono">洛书 ${me.num}</span></b></div>
+    <div class="row"><em>名分</em><b>${me.sub}</b></div>
+    <div class="row"><em>本位化卦</em><b>${homeHex[0]} · ${homeHex[1]}</b></div>
+    <div class="row"><em>合宜</em><b>${me.dir}宫自住 —— 名位相等</b></div>`;
+}
+
+/* ================= 名位判读 ================= */
+function renderJudge(){
+  const isBed = useOf().k === 'bed';
+  const who = viewAll ? curSel : curRole;
+  const me = G[who], p = G[curSel];
+  const [nm, meaning, tone] = HEX[who][curSel];
+  const same = who === curSel;
+  const pair = PAIR[who] === curSel;
+  const nameCls = same ? 'good' : (tone === '吉' ? 'good' : tone === '凶' ? 'bad' : 'mid');
+  const relCls = same ? 'good' : (pair ? 'mid' : 'bad');
+  const relLabel = same ? `相等 · 上下同卦（${me.n}／${me.n}）` : (pair ? '不符 · 阴阳正配' : '不符 · 名不副位');
+
+  $('jd-meta').textContent = `${me.n} 上 · ${p.n} 下` + (same ? ' · 同卦' : '');
+  $('jd-name').textContent = nm;
+  $('jd-x').textContent = meaning;
+  $('jd-bars').innerHTML = barsHTML(hexLines(who, curSel));
+
+  $('jd-rows').innerHTML = `
+    <div class="r"><em>上卦 · 人</em><b>${me.n} ${me.sym} · ${me.sub} · ${me.wx}</b></div>
+    <div class="r"><em>下卦 · 位</em><b>${p.n} ${p.sym} · ${p.dir} · ${p.wx} · 数 ${p.num}</b></div>
+    <div class="r"><em>${isBed ? '名位' : '压宫'}</em><b class="${relCls}">${
+      isBed ? relLabel
+            : (same ? '压于本主之宫 · 本主多劳'
+                    : `${p.sub}之宫被压 · ${me.sub}受其累`)}</b></div>
+    <div class="r"><em>卦象</em><b class="${nameCls}">${nm} · ${meaning}</b></div>
+    <div class="r"><em>用途</em><b>作${useOf().n} · ${useOf().ying}</b></div>`;
+  reanim($('jd-rows'));
+}
+
+/* ================= 应验 · 解卦 =================
+   一段给「后果」，一段给「怎么解」。解卦一律落在倪氏那条主线上：归位。 */
+function renderReading(){
+  const who = viewAll ? curSel : curRole;
+  const me = G[who], p = G[curSel];
+  const [nm, meaning, tone, ying] = HEX[who][curSel];
+  const same = who === curSel;
+  const isBed = useOf().k === 'bed';
+  const t = same ? { cls:'t-home', lb:'本宫' } : TONE[tone];
+
+  $('col-meta').textContent = `${me.n} 上 · ${p.n} 下`;
+  $('rd').innerHTML = `
+    <div class="rd-h">
+      <b>${nm}</b>
+      <em>${me.n}${me.sym} 上 · ${p.n}${p.sym} 下</em>
+      <em class="tg ${t.cls}">${t.lb}</em>
+    </div>
+    <div class="rd-sec">
+      <span class="rd-lb">应 验</span>
+      <p class="rd-p">${isBed
+        ? `<b>${me.sub}</b>居于${dirFull(p.dir)}${p.n}位 —— ${me.n}上${p.n}下成「${nm}」。${relText(who, curSel)}其象「${meaning}」：${ying}。`
+        : `${dirFull(p.dir)}${p.n}位本属<b>${me.sub}</b> —— ${me.n}上${p.n}下成「${nm}」，其象「${meaning}」。今作<b>${useOf().n}</b>：${useOf().ying}，不论名位、只论压宫。`}</p>
+    </div>
+    <div class="rd-sec jie">
+      <span class="rd-lb">解 卦</span>
+      <p class="rd-p">${isBed ? jieText(who, curSel) : jieUse(who, useOf())}</p>
+    </div>
+    <div class="rd-sec same">
+      <span class="rd-lb">同 宫 八 住</span>
+      <div class="sm">${ROLES.map(k => {
+        const [n2, , t2] = HEX[k][curSel];
+        const sameRow = k === who;
+        const tg = sameRow ? { cls:'t-home', lb:'本宫' } : TONE[t2];
+        return `<div class="smr${sameRow ? ' on' : ''}">
+          <span class="g">${G[k].short} · ${G[k].n}</span>
+          <span class="h">${n2}</span>
+          <em class="tg ${tg.cls}">${tg.lb}</em>
+        </div>`;
+      }).join('')}</div>
+    </div>`;
+  reanim($('rd'));
+}
+
+/* ================= 启动 ================= */
+function fit(){
+  let s = Math.min(innerWidth / 1920, innerHeight / 1080);
+  s = Math.max(Math.floor(s * 50) / 50, .3);
+  const st = $('stage');
+  st.style.transform = `scale(${s})`;
+  st.style.left = Math.round((innerWidth - 1920 * s) / 2) + 'px';
+  st.style.top = Math.round((innerHeight - 1080 * s) / 2) + 'px';
+}
+
+function renderAll(){
+  buildGrid();
+  paintAll();
+  renderUseBar();
+  renderRoles(); renderProfile(); renderJudge(); renderReading();
+  aimCompass(false);
+}
+
+addEventListener('resize', fit);
+fit();
+renderAll();
+
+/* 载入时指针从 0° 缓缓指向当前身份本位，等于给「定位」一个动作说明 */
+</script>
+</body>
+</html>
